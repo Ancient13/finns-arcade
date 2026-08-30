@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Skelligule's Spellbook</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: #1b1830;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #f1efe8; padding: 24px 16px;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: 0.5px; }
+  p.sub { margin: 0 0 20px; font-size: 14px; color: #b4b2a9; text-align: center; }
+  .panel {
+    width: 100%; max-width: 480px; background: #26215c;
+    border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+  .hud { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; padding: 0 4px; }
+  .hud .label { font-size: 11px; color: #b4b2a9; text-transform: uppercase; letter-spacing: 0.5px; }
+  .hud .value { font-size: 22px; font-weight: 600; }
+  canvas { display: block; width: 100%; aspect-ratio: 380 / 300; background: #2c2856; border-radius: 12px; }
+  .spells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+  button {
+    background: #3c3489; color: #f1efe8; border: 2px solid #3c3489;
+    padding: 10px 14px; border-radius: 8px; font-size: 14px;
+    font-weight: 500; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover { background: #534ab7; }
+  button:active { transform: scale(0.97); }
+  button.active { border-color: #7f77dd; }
+  .controls { display: flex; justify-content: center; margin-top: 10px; }
+  .hint { text-align: center; margin-top: 14px; font-size: 12px; color: #888780; }
+</style>
+</head>
+<body>
+
+<h1>Skelligule's Spellbook</h1>
+<p class="sub">Zap, levitate, or piggify the enemies before they reach him.</p>
+
+<div class="panel">
+  <div class="hud">
+    <div><div class="label">Score</div><div class="value" id="score">0</div></div>
+    <div><div class="label">Phase</div><div class="value" id="phaselabel">1</div></div>
+  </div>
+  <canvas id="game" width="380" height="300"></canvas>
+  <div class="spells">
+    <button id="spell-zap">Zap</button>
+    <button id="spell-levitate">Levitate</button>
+    <button id="spell-piggify">Piggify</button>
+  </div>
+  <div class="controls"><button id="restart">Restart</button></div>
+  <p class="hint">Pick a spell, then tap an enemy to cast it</p>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const phaseEl = document.getElementById('phaselabel');
+const restartBtn = document.getElementById('restart');
+const spellBtns = { zap: document.getElementById('spell-zap'), levitate: document.getElementById('spell-levitate'), piggify: document.getElementById('spell-piggify') };
+
+const W = 380, H = 300;
+const PX = 190, PY = 250;
+const PHASE2_SCORE = 150;
+const SPELL_COOLDOWN = { zap: 12, levitate: 24, piggify: 36 };
+let state, selectedSpell = 'zap';
+
+function setSpell(name) {
+  selectedSpell = name;
+  Object.keys(spellBtns).forEach(k => spellBtns[k].classList.toggle('active', k === name));
+}
+Object.keys(spellBtns).forEach(k => spellBtns[k].addEventListener('click', () => setSpell(k)));
+setSpell('zap');
+
+function reset() {
+  state = { enemies: [], beams: [], pigs: [], frame: 0, score: 0, over: false, phase: 1, transformFlash: 0, cooldown: 0 };
+  scoreEl.textContent = '0';
+  phaseEl.textContent = '1';
+}
+reset();
+restartBtn.addEventListener('click', reset);
+
+function spawnEnemy() {
+  state.enemies.push({ x: 20 + Math.random() * (W - 40), y: 0, r: 13, frozen: false, armored: Math.random() < 0.3 });
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (state.over) { reset(); return; }
+  if (state.cooldown > 0) return;
+  const rect = canvas.getBoundingClientRect();
+  const tx = (e.clientX - rect.left) / rect.width * W;
+  const ty = (e.clientY - rect.top) / rect.height * H;
+
+  let target = null, best = 34;
+  state.enemies.forEach(en => {
+    const d = Math.hypot(en.x - tx, en.y - ty);
+    if (d < best) { best = d; target = en; }
+  });
+  if (!target) return;
+  state.cooldown = SPELL_COOLDOWN[selectedSpell] - (state.phase === 2 ? 6 : 0);
+
+  const kill = (en) => {
+    state.beams.push({ x1: PX - 10, y1: PY - 26, x2: en.x, y2: en.y, life: 8, color: '94,202,165' });
+    state.enemies = state.enemies.filter(e2 => e2 !== en);
+    state.score += 10;
+    scoreEl.textContent = state.score;
+  };
+
+  if (selectedSpell === 'zap') {
+    if (target.armored) { target.armored = false; state.beams.push({ x1: PX - 10, y1: PY - 26, x2: target.x, y2: target.y, life: 8, color: '94,202,165' }); }
+    else kill(target);
+    if (state.phase === 2) {
+      state.enemies.filter(en => en !== target && !en.armored && Math.hypot(en.x - target.x, en.y - target.y) < 55).forEach(kill);
+    }
+  } else if (selectedSpell === 'levitate') {
+    target.frozen = true;
+    state.beams.push({ x1: PX - 10, y1: PY - 26, x2: target.x, y2: target.y, life: 10, color: '124,164,236' });
+  } else if (selectedSpell === 'piggify') {
+    state.pigs.push({ x: target.x, y: target.y });
+    state.beams.push({ x1: PX - 10, y1: PY - 26, x2: target.x, y2: target.y, life: 10, color: '212,83,126' });
+    state.enemies = state.enemies.filter(e2 => e2 !== target);
+    state.score += 15;
+    scoreEl.textContent = state.score;
+  }
+});
+
+function drawSkelligule(phase, frame) {
+  const bodyW = 30, bodyH = 42;
+  const bx = PX - bodyW / 2, by = PY - bodyH;
+  const bodyFill = '#639922', ribColor = phase === 1 ? '#378ADD' : '#5DCAA5';
+  const eyeColor = phase === 1 ? '#E24B4A' : '#378ADD';
+
+  if (phase === 2) {
+    const flap = Math.sin(frame * 0.25) * 8;
+    ctx.fillStyle = '#B4B2A9';
+    ctx.beginPath(); ctx.moveTo(bx, by + 10); ctx.quadraticCurveTo(bx - 22, by - 4 + flap, bx - 4, by + 26); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + bodyW, by + 10); ctx.quadraticCurveTo(bx + bodyW + 22, by - 4 - flap, bx + bodyW + 4, by + 26); ctx.closePath(); ctx.fill();
+  }
+
+  ctx.strokeStyle = '#5F5E5A';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(bx - 4, by + 10); ctx.lineTo(bx - 20, by - 20); ctx.stroke();
+  ctx.fillStyle = state.cooldown > SPELL_COOLDOWN[selectedSpell] / 2 ? '#FAC775' : '#EF9F27';
+  ctx.beginPath(); ctx.arc(bx - 20, by - 20, 4, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = bodyFill;
+  ctx.beginPath(); ctx.roundRect(bx, by, bodyW, bodyH, 10); ctx.fill();
+
+  if (phase === 1) {
+    ctx.fillStyle = '#173404';
+    ctx.beginPath(); ctx.moveTo(bx + 4, by); ctx.lineTo(bx + 8, by - 8); ctx.lineTo(bx + 12, by); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + bodyW - 12, by); ctx.lineTo(bx + bodyW - 8, by - 8); ctx.lineTo(bx + bodyW - 4, by); ctx.closePath(); ctx.fill();
+  }
+
+  ctx.strokeStyle = ribColor;
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const ry = by + 10 + i * 7;
+    ctx.beginPath(); ctx.moveTo(bx + 5, ry); ctx.quadraticCurveTo(PX, ry + (phase === 1 ? 6 : 4), bx + bodyW - 5, ry); ctx.stroke();
+  }
+
+  ctx.fillStyle = eyeColor;
+  ctx.beginPath(); ctx.arc(PX - 6, by + 8, 2.5, 0, Math.PI * 2); ctx.arc(PX + 6, by + 8, 2.5, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawEnemy(en) {
+  ctx.fillStyle = en.frozen ? '#85B7EB' : '#993556';
+  ctx.beginPath();
+  ctx.arc(en.x, en.y, en.r, 0, Math.PI * 2);
+  ctx.fill();
+  if (en.armored) {
+    ctx.strokeStyle = '#5F5E5A';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(en.x, en.y, en.r + 3, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#4B1528';
+  ctx.beginPath();
+  ctx.arc(en.x - 4, en.y - 2, 1.8, 0, Math.PI * 2);
+  ctx.arc(en.x + 4, en.y - 2, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function loop() {
+  ctx.clearRect(0, 0, W, H);
+
+  if (!state.over) {
+    state.frame++;
+    if (state.cooldown > 0) state.cooldown--;
+
+    const diff = Math.min(1, state.score / 300);
+    const spd = 0.6 + diff * 1.4;
+    if (state.frame % Math.max(30, 55 - Math.floor(diff * 30)) === 0) spawnEnemy();
+    state.enemies.forEach(en => { if (!en.frozen) en.y += spd; });
+    for (const en of state.enemies) { if (en.y > PY - 10) { state.over = true; break; } }
+
+    state.beams.forEach(b => b.life--);
+    state.beams = state.beams.filter(b => b.life > 0);
+
+    if (state.phase === 1 && state.score >= PHASE2_SCORE) { state.phase = 2; phaseEl.textContent = '2'; state.transformFlash = 20; }
+    if (state.transformFlash > 0) state.transformFlash--;
+  }
+
+  state.enemies.forEach(drawEnemy);
+  state.pigs.forEach(p => { ctx.font = '20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('\u{1F437}', p.x, p.y); });
+  state.beams.forEach(b => {
+    ctx.strokeStyle = `rgba(${b.color},${b.life / 10})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
+  });
+  drawSkelligule(state.phase, state.frame);
+
+  if (state.transformFlash > 0) { ctx.fillStyle = `rgba(93,202,165,${state.transformFlash / 40})`; ctx.fillRect(0, 0, W, H); }
+
+  if (state.over) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '500 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Overrun', W / 2, 130);
+    ctx.font = '400 13px sans-serif';
+    ctx.fillText('Tap to try again', W / 2, 152);
+  }
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>

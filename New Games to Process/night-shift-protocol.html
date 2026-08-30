@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Night Shift Protocol</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #000;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+    color: #d8d8d8;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #gameCanvas {
+    display: block;
+    background: #050505;
+    margin: 0 auto;
+  }
+  #ui {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .hud {
+    position: absolute;
+    color: #c9c9c9;
+    font-size: 14px;
+    text-shadow: 0 0 4px #000;
+  }
+  #topLeft { top: 10px; left: 12px; }
+  #topRight { top: 10px; right: 12px; text-align: right; }
+  #centerMsg {
+    position: absolute;
+    top: 40%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    text-align: center;
+    color: #e0e0e0;
+    text-shadow: 0 0 10px #000;
+    display: none;
+  }
+  #startScreen, #nightCard, #gameOverScreen, #winScreen {
+    position: fixed;
+    top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    z-index: 20;
+    padding: 20px;
+    box-sizing: border-box;
+  }
+  #nightCard, #gameOverScreen, #winScreen { display: none; }
+  h1 { color: #b02020; font-size: 32px; letter-spacing: 2px; margin-bottom: 6px; text-shadow: 0 0 12px #700; }
+  h2 { color: #999; font-size: 16px; font-weight: normal; margin-top: 0; margin-bottom: 30px; }
+  .bigNight { font-size: 48px; color: #d8d8d8; margin-bottom: 10px; }
+  .subtext { color: #888; font-size: 14px; max-width: 320px; line-height: 1.5; }
+  button {
+    background: #1a1a1a;
+    color: #d8d8d8;
+    border: 1px solid #444;
+    padding: 14px 28px;
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
+    margin-top: 18px;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  button:active { background: #333; }
+  #controls {
+    position: fixed;
+    bottom: 0; left: 0; width: 100%;
+    display: flex;
+    justify-content: space-between;
+    padding: 14px;
+    box-sizing: border-box;
+    z-index: 10;
+  }
+  .doorBtn, .camBtn, .flashBtn {
+    background: rgba(20,20,20,0.85);
+    border: 1px solid #555;
+    color: #ccc;
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    padding: 14px 10px;
+    border-radius: 6px;
+    width: 78px;
+    text-align: center;
+  }
+  .doorBtn.active, .flashBtn.active { background: #4a1010; border-color: #a03030; color: #fff; }
+  #camBtnWrap { text-align: center; }
+  #powerBarWrap {
+    position: absolute;
+    top: 34px;
+    left: 12px;
+    width: 140px;
+    height: 10px;
+    background: #222;
+    border: 1px solid #444;
+  }
+  #powerBar {
+    height: 100%;
+    background: #3a8a3a;
+    width: 100%;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui">
+  <div class="hud" id="topLeft">
+    POWER: <span id="powerPct">100</span>%
+    <div id="powerBarWrap"><div id="powerBar"></div></div>
+  </div>
+  <div class="hud" id="topRight">
+    <div id="clockDisplay">12:00 AM</div>
+    <div id="nightDisplay">NIGHT 1</div>
+  </div>
+  <div id="centerMsg"></div>
+</div>
+
+<div id="controls">
+  <div class="doorBtn" id="leftDoorBtn">LEFT<br>DOOR</div>
+  <div id="camBtnWrap">
+    <div class="camBtn" id="camBtn">CAMERAS</div>
+  </div>
+  <div class="flashBtn" id="flashBtn">FLASH</div>
+  <div class="doorBtn" id="rightDoorBtn">RIGHT<br>DOOR</div>
+</div>
+
+<div id="startScreen">
+  <h1>NIGHT SHIFT PROTOCOL</h1>
+  <h2>a Finn's Arcade original</h2>
+  <div class="subtext">
+    You're the new overnight guard at a shuttered diner-arcade.
+    Six food-mascot units remain active in the building. Management insists
+    they are "decommissioned." Management is wrong.
+  </div>
+  <button id="startBtn">START SHIFT</button>
+</div>
+
+<div id="nightCard">
+  <div class="bigNight" id="nightCardNum">NIGHT 1</div>
+  <div class="subtext" id="nightCardText"></div>
+  <button id="nightCardBtn">BEGIN</button>
+</div>
+
+<div id="gameOverScreen">
+  <h1 style="color:#a01818;">SYSTEM FAILURE</h1>
+  <div class="subtext" id="gameOverText"></div>
+  <button id="retryBtn">RETRY NIGHT</button>
+</div>
+
+<div id="winScreen">
+  <h1 style="color:#2a8a2a;">6:00 AM</h1>
+  <div class="subtext" id="winText"></div>
+  <button id="continueBtn">CONTINUE</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Canvas setup ----------
+  var canvas = document.getElementById('gameCanvas');
+  var ctx = canvas.getContext('2d');
+  var W, H;
+
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W;
+    canvas.height = H;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Character definitions (original designs) ----------
+  // Rooms form a simple graph: rooms 0-3 are camera-viewable halls/storage,
+  // 'L' and 'R' are the two office doors.
+  var ROOMS = ['stage', 'hallA', 'storage', 'hallB', 'vent', 'yard'];
+
+  function makeChar(id, name, color, desc, behavior) {
+    return {
+      id: id,
+      name: name,
+      color: color,
+      desc: desc,
+      behavior: behavior, // function(char, dt, state)
+      room: 'stage',
+      progress: 0,       // 0-1 progress toward office once in final approach room
+      active: false,
+      speedMult: 1,
+      cooldown: 0,
+      atDoor: null,       // 'L' or 'R' when camped at a door
+      inVent: false,
+      ventTimer: 0,
+      drainTimer: 0,
+      appearing: false,
+      appearTimer: 0
+    };
+  }
+
+  // BAP (burger) — slow-burn stalker. Dormant early, accelerates the longer a door stays open on its side.
+  var hollow = makeChar('hollow', 'BAP', '#7a1f1f',
+    'A heavy burger unit. Barely moves for the first hour, but every second you leave a door open near it, it speeds up — permanently, for the rest of the night.',
+    'hollow');
+
+  // RICOCHET — sprinter, triggered by heavy camera use, huge burst then long cooldown.
+  var ricochet = makeChar('ricochet', 'CRUMB', '#c47a12',
+    'A quick little cupcake unit. Check the cameras too often and it uses the blind moment to sprint an entire hallway in one burst.',
+    'ricochet');
+
+  // WAFER (cookie) — opposite-hall patroller. Always routes to whichever door camera you're NOT watching.
+  var backtrack = makeChar('backtrack', 'WAFER', '#a87a3a',
+    'A crumbling cookie unit that deliberately approaches whichever side you are least paying attention to. Punishes tunnel vision.',
+    'backtrack');
+
+  // MANE (horse/viper hybrid) — coils in the vents, ignores doors, needs the flashlight instead.
+  var underfoot = makeChar('underfoot', 'MANE', '#4a7a3a',
+    'A coiled horse-viper hybrid that moves through the vents. Doors do nothing against it — only the flashlight down the vent shaft will hold it back.',
+    'underfoot');
+
+  // SPIKE (pineapple) — power drainer, camps outside a door and bleeds power unless distracted with the flash.
+  var lantern = makeChar('lantern', 'SPIKE', '#8a6a1a',
+    'A spiky pineapple unit. Does not attack directly, but if it camps outside a door it fries the door motor and drains power fast. A flash of light sends it off again.',
+    'lantern');
+
+  // GOLDEN BAP — rare golden burger variant, only active on the final night.
+  var goldenbap = makeChar('goldenbap', 'GOLDEN BAP', '#d4af37',
+    'Does not use the halls or doors at all. It appears sitting directly in the office — you have a few seconds to pull up the cameras or hit the flash before it gets you.',
+    'goldenbap');
+
+  var ALL_CHARS = [hollow, ricochet, backtrack, underfoot, lantern, goldenbap];
+
+  // ---------- Game state ----------
+  var state = {
+    night: 1,
+    maxNight: 5,
+    power: 100,
+    time: 0,          // in-game minutes, 0 = 12AM, 360 = 6AM
+    timeScale: 5.2,   // minutes per second, tuned per night
+    leftDoorClosed: false,
+    rightDoorClosed: false,
+    flashOn: false,
+    flashTimer: 0,
+    cameraOpen: false,
+    cameraUseHeat: 0,   // rises with camera checks, feeds Ricochet
+    lastDoorFocus: null, // 'L' or 'R' — feeds Backtrack's opposite logic
+    running: false,
+    paused: true,
+    jumpscareChar: null,
+    activeChars: []
+  };
+
+  function nightConfig(n) {
+    var cfgs = {
+      1: { chars: ['hollow'], timeScale: 6.5, drain: 0.010 },
+      2: { chars: ['hollow', 'ricochet'], timeScale: 5.8, drain: 0.013 },
+      3: { chars: ['hollow', 'ricochet', 'backtrack'], timeScale: 5.2, drain: 0.016 },
+      4: { chars: ['hollow', 'ricochet', 'backtrack', 'underfoot'], timeScale: 4.7, drain: 0.019 },
+      5: { chars: ['hollow', 'ricochet', 'backtrack', 'underfoot', 'lantern', 'goldenbap'], timeScale: 4.2, drain: 0.023 }
+    };
+    return cfgs[n] || cfgs[5];
+  }
+
+  function nightIntroText(n) {
+    var texts = {
+      1: 'Bap is the only unit showing activity tonight. Facilities says it barely moves. Facilities has been wrong before.',
+      2: 'Crumb has come online. This one does not wander quietly — it sprints when you are not looking.',
+      3: 'Wafer is active. It seems to know which door you are watching, and heads for the other one.',
+      4: 'Mane has been detected in the vents. Doors will not stop what comes through the ducts.',
+      5: 'All units are active tonight. A golden variant of Bap has also been logged — it does not use the halls. If it appears in the office, get to the cameras or the flash immediately. Last night of your contract. Good luck.'
+    };
+    return texts[n] || 'All units active.';
+  }
+
+  // ---------- DOM refs ----------
+  var startScreen = document.getElementById('startScreen');
+  var nightCard = document.getElementById('nightCard');
+  var gameOverScreen = document.getElementById('gameOverScreen');
+  var winScreen = document.getElementById('winScreen');
+  var powerPct = document.getElementById('powerPct');
+  var powerBar = document.getElementById('powerBar');
+  var clockDisplay = document.getElementById('clockDisplay');
+  var nightDisplay = document.getElementById('nightDisplay');
+  var centerMsg = document.getElementById('centerMsg');
+  var leftDoorBtn = document.getElementById('leftDoorBtn');
+  var rightDoorBtn = document.getElementById('rightDoorBtn');
+  var camBtn = document.getElementById('camBtn');
+  var flashBtn = document.getElementById('flashBtn');
+
+  // ---------- Setup / reset ----------
+  function setupNight(n) {
+    var cfg = nightConfig(n);
+    state.night = n;
+    state.power = 100;
+    state.time = 0;
+    state.timeScale = cfg.timeScale;
+    state.drainRate = cfg.drain;
+    state.leftDoorClosed = false;
+    state.rightDoorClosed = false;
+    state.flashOn = false;
+    state.cameraOpen = false;
+    state.cameraUseHeat = 0;
+    state.lastDoorFocus = null;
+    state.jumpscareChar = null;
+
+    var i;
+    for (i = 0; i < ALL_CHARS.length; i++) {
+      var c = ALL_CHARS[i];
+      c.active = false;
+      c.room = 'stage';
+      c.progress = 0;
+      c.speedMult = 0.15 + (n - 1) * 0.05;
+      c.cooldown = 2 + Math.random() * 4;
+      c.atDoor = null;
+      c.inVent = false;
+      c.ventTimer = 0;
+      c.drainTimer = 0;
+    }
+    state.activeChars = [];
+    for (i = 0; i < cfg.chars.length; i++) {
+      var found = null;
+      for (var j = 0; j < ALL_CHARS.length; j++) {
+        if (ALL_CHARS[j].id === cfg.chars[i]) { found = ALL_CHARS[j]; break; }
+      }
+      if (found) {
+        found.active = true;
+        if (found.id === 'goldenbap') {
+          found.speedMult += 0.35; // faster and more relentless than Bap
+        }
+        state.activeChars.push(found);
+      }
+    }
+
+    updateDoorUI();
+    updatePowerUI();
+    updateClockUI();
+  }
+
+  // ---------- UI updates ----------
+  function updateDoorUI() {
+    leftDoorBtn.className = 'doorBtn' + (state.leftDoorClosed ? ' active' : '');
+    rightDoorBtn.className = 'doorBtn' + (state.rightDoorClosed ? ' active' : '');
+    flashBtn.className = 'flashBtn' + (state.flashOn ? ' active' : '');
+  }
+  function updatePowerUI() {
+    var p = Math.max(0, Math.round(state.power));
+    powerPct.textContent = String(p);
+    powerBar.style.width = p + '%';
+    powerBar.style.background = p > 40 ? '#3a8a3a' : (p > 15 ? '#a37a1a' : '#a02020');
+  }
+  function updateClockUI() {
+    var hour = Math.floor(state.time / 60);
+    var min = Math.floor(state.time % 60);
+    var displayHour = ((hour + 11) % 12) + 1; // 0 -> 12
+    var ampm = hour < 6 ? 'AM' : 'AM';
+    var minStr = (min < 10 ? '0' : '') + min;
+    clockDisplay.textContent = displayHour + ':' + minStr + ' ' + ampm;
+    nightDisplay.textContent = 'NIGHT ' + state.night;
+  }
+
+  // ---------- Behaviors ----------
+  // Each behavior returns nothing; it mutates char + state directly.
+  // "danger" chars reach progress >= 1 while un-countered -> jumpscare.
+
+  function behaviorHollow(c, dt) {
+    // Escalates permanently while its adjacent door (left, arbitrarily) is open.
+    if (!state.leftDoorClosed) {
+      c.speedMult += dt * 0.02; // permanent ramp for the night
+    }
+    c.cooldown -= dt;
+    if (c.cooldown <= 0) {
+      c.progress += dt * 0.04 * c.speedMult;
+      if (c.progress >= 1) {
+        c.atDoor = 'L';
+        if (state.leftDoorClosed) {
+          // blocked, reset partially and back off
+          c.progress = 0.5;
+          c.speedMult = Math.max(0.2, c.speedMult - 0.3);
+        } else {
+          triggerJumpscare(c);
+        }
+      }
+    }
+  }
+
+  function behaviorRicochet(c, dt) {
+    c.cooldown -= dt;
+    if (state.cameraUseHeat > 6 && c.cooldown <= 0) {
+      // burst: instantly jump most of the way down the right hallway
+      c.progress += 0.55;
+      c.cooldown = 9 + Math.random() * 4;
+      state.cameraUseHeat = 0;
+    } else if (c.cooldown <= 0) {
+      c.progress += dt * 0.015 * c.speedMult;
+    }
+    if (c.progress >= 1) {
+      c.atDoor = 'R';
+      if (state.rightDoorClosed) {
+        c.progress = 0.3;
+        c.cooldown = 6;
+      } else {
+        triggerJumpscare(c);
+      }
+    }
+  }
+
+  function behaviorBacktrack(c, dt) {
+    // targets whichever door was least recently focused by the player
+    var target = (state.lastDoorFocus === 'L') ? 'R' : 'L';
+    c.atDoor = target;
+    c.progress += dt * 0.022 * c.speedMult;
+    if (c.progress >= 1) {
+      var blocked = (target === 'L') ? state.leftDoorClosed : state.rightDoorClosed;
+      if (blocked) {
+        c.progress = 0.4;
+      } else {
+        triggerJumpscare(c);
+      }
+    }
+  }
+
+  function behaviorUnderfoot(c, dt) {
+    // Ignores doors. Progresses unless flashlight is on.
+    if (state.flashOn) {
+      c.progress -= dt * 0.05;
+      if (c.progress < 0) c.progress = 0;
+    } else {
+      c.progress += dt * 0.02 * c.speedMult;
+    }
+    if (c.progress >= 1) {
+      triggerJumpscare(c);
+    }
+  }
+
+  function behaviorLantern(c, dt) {
+    // Camps outside a random door, drains power while there, unless flashed.
+    if (!c.atDoor) {
+      c.atDoor = Math.random() < 0.5 ? 'L' : 'R';
+      c.drainTimer = 0;
+    }
+    if (state.flashOn) {
+      // scared off, relocate later
+      c.drainTimer = 0;
+      c.progress = 0;
+      if (Math.random() < dt * 0.3) c.atDoor = null;
+    } else {
+      c.drainTimer += dt;
+      state.power -= dt * 1.6 * c.speedMult;
+      if (c.drainTimer > 14) {
+        triggerJumpscare(c);
+      }
+    }
+  }
+
+  // GOLDEN BAP — doesn't approach through the halls at all. Instead it randomly
+  // appears sitting directly in the office. You have a few seconds to either
+  // pull up the cameras or hit the flash before it gets you.
+  function behaviorGoldenBap(c, dt) {
+    if (c.appearing) {
+      c.appearTimer -= dt;
+      if (state.cameraOpen || state.flashOn) {
+        c.appearing = false;
+        c.cooldown = 16 + Math.random() * 12;
+      } else if (c.appearTimer <= 0) {
+        triggerJumpscare(c);
+      }
+    } else {
+      c.cooldown -= dt;
+      if (c.cooldown <= 0 && !state.cameraOpen) {
+        if (Math.random() < dt * 0.12 * c.speedMult) {
+          c.appearing = true;
+          c.appearTimer = 4.5;
+        }
+      }
+    }
+  }
+
+  var BEHAVIORS = {
+    hollow: behaviorHollow,
+    ricochet: behaviorRicochet,
+    backtrack: behaviorBacktrack,
+    underfoot: behaviorUnderfoot,
+    lantern: behaviorLantern,
+    goldenbap: behaviorGoldenBap
+  };
+
+  function triggerJumpscare(c) {
+    if (state.jumpscareChar) return;
+    state.jumpscareChar = c;
+    state.running = false;
+    doJumpscare(c);
+  }
+
+  // ---------- Power drain from doors/systems ----------
+  function applyBaseDrain(dt) {
+    var drain = state.drainRate;
+    if (state.leftDoorClosed) drain += 0.03;
+    if (state.rightDoorClosed) drain += 0.03;
+    if (state.cameraOpen) drain += 0.012;
+    if (state.flashOn) drain += 0.02;
+    state.power -= drain * dt * 10;
+    if (state.power <= 0) {
+      state.power = 0;
+      powerOutSequence();
+    }
+  }
+
+  var powerOutTriggered = false;
+  function powerOutSequence() {
+    if (powerOutTriggered) return;
+    powerOutTriggered = true;
+    state.running = false;
+    // whichever active character is furthest along gets the kill
+    var worst = null;
+    for (var i = 0; i < state.activeChars.length; i++) {
+      var c = state.activeChars[i];
+      if (!worst || c.progress > worst.progress) worst = c;
+    }
+    setTimeout(function () {
+      doJumpscare(worst || hollow, true);
+    }, 900);
+  }
+
+  // ---------- Jumpscare / fail ----------
+  function doJumpscare(c, powerOut) {
+    centerMsg.style.display = 'block';
+    centerMsg.style.color = c ? c.color : '#a01818';
+    centerMsg.textContent = powerOut ? (c ? c.name + ' — power failure' : 'POWER FAILURE') : c.name;
+    flashScreen();
+    setTimeout(function () {
+      centerMsg.style.display = 'none';
+      showGameOver(c, powerOut);
+    }, 1400);
+  }
+
+  function flashScreen() {
+    var overlay = document.createElement('div');
+    overlay.style.position = 'fixed';
+    overlay.style.top = '0';
+    overlay.style.left = '0';
+    overlay.style.width = '100%';
+    overlay.style.height = '100%';
+    overlay.style.background = '#fff';
+    overlay.style.zIndex = '30';
+    overlay.style.opacity = '0.9';
+    document.body.appendChild(overlay);
+    setTimeout(function () {
+      document.body.removeChild(overlay);
+    }, 120);
+  }
+
+  function showGameOver(c, powerOut) {
+    gameOverScreen.style.display = 'flex';
+    var msg;
+    if (powerOut) {
+      msg = 'The power ran out before 6 AM, and ' + (c ? c.name : 'something') + ' found you in the dark.';
+    } else if (c && c.id === 'goldenbap') {
+      msg = 'GOLDEN BAP was sitting in the office and you didn\'t check the cameras or the flash in time.';
+    } else {
+      msg = c ? c.name + ' got through the door before you closed it in time.' : 'You did not survive the night.';
+    }
+    document.getElementById('gameOverText').textContent = msg;
+    powerOutTriggered = false;
+  }
+
+  // ---------- Win ----------
+  function showWin() {
+    state.running = false;
+    winScreen.style.display = 'flex';
+    var txt;
+    if (state.night >= state.maxNight) {
+      txt = 'You survived all five nights. The building stays quiet — for now.';
+      document.getElementById('continueBtn').textContent = 'PLAY AGAIN';
+    } else {
+      txt = 'Night ' + state.night + ' complete. ' + nightIntroText(state.night + 1);
+      document.getElementById('continueBtn').textContent = 'CONTINUE';
+    }
+    document.getElementById('winText').textContent = txt;
+  }
+
+  // ---------- Main loop ----------
+  var lastTs = null;
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    if (lastTs === null) lastTs = ts;
+    var dt = (ts - lastTs) / 1000;
+    if (dt > 0.1) dt = 0.1;
+    lastTs = ts;
+
+    if (state.running) {
+      update(dt);
+    }
+    render();
+  }
+
+  function update(dt) {
+    state.time += dt * state.timeScale;
+    if (state.cameraUseHeat > 0 && !state.cameraOpen) {
+      state.cameraUseHeat -= dt * 0.5;
+      if (state.cameraUseHeat < 0) state.cameraUseHeat = 0;
+    }
+    applyBaseDrain(dt);
+    if (!state.running) { updatePowerUI(); updateClockUI(); return; }
+
+    for (var i = 0; i < state.activeChars.length; i++) {
+      var c = state.activeChars[i];
+      var fn = BEHAVIORS[c.id];
+      if (fn) fn(c, dt);
+      if (!state.running) break;
+    }
+
+    updatePowerUI();
+    updateClockUI();
+
+    if (state.time >= 360 && state.running) {
+      showWin();
+    }
+  }
+
+  // ---------- Render ----------
+  function render() {
+    ctx.fillStyle = '#050505';
+    ctx.fillRect(0, 0, W, H);
+
+    if (state.cameraOpen) {
+      renderCameraView();
+    } else {
+      renderOfficeView();
+    }
+  }
+
+  function renderOfficeView() {
+    // simple stylized office: desk glow, two door frames on left/right edges
+    var midY = H * 0.55;
+
+    // ambient light
+    var grad = ctx.createRadialGradient(W / 2, midY, 20, W / 2, midY, W * 0.7);
+    grad.addColorStop(0, 'rgba(40,40,30,0.35)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // left door
+    drawDoorFrame(20, midY - 160, 90, 320, state.leftDoorClosed);
+    // right door
+    drawDoorFrame(W - 110, midY - 160, 90, 320, state.rightDoorClosed);
+
+    // desk silhouette
+    ctx.fillStyle = '#111';
+    ctx.fillRect(W * 0.2, H - 90, W * 0.6, 90);
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.strokeRect(W * 0.2, H - 90, W * 0.6, 90);
+
+    // door-camp indicators (subtle silhouette hints if a char is at a door)
+    for (var i = 0; i < state.activeChars.length; i++) {
+      var c = state.activeChars[i];
+      if (c.atDoor === 'L' && c.progress > 0.7) {
+        drawLurker(70, midY, c.color, c.progress);
+      }
+      if (c.atDoor === 'R' && c.progress > 0.7) {
+        drawLurker(W - 70, midY, c.color, c.progress);
+      }
+      if (c.id === 'goldenbap' && c.appearing) {
+        drawGoldenBapInOffice(c);
+      }
+    }
+
+    if (state.flashOn) {
+      ctx.fillStyle = 'rgba(255,255,220,0.06)';
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawGoldenBapInOffice(c) {
+    var cx = W / 2;
+    var cy = H * 0.5;
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = c.color;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 70, 90, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = '#3a2a05';
+    ctx.font = 'bold 16px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('GOLDEN BAP', cx, cy - 4);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '13px Courier New';
+    ctx.fillText('CHECK CAMERAS OR FLASH — NOW', cx, H * 0.78);
+
+    // countdown bar
+    var barW = 200;
+    var pct = Math.max(0, c.appearTimer / 4.5);
+    ctx.strokeStyle = '#fff';
+    ctx.strokeRect(cx - barW / 2, H * 0.82, barW, 10);
+    ctx.fillStyle = pct > 0.35 ? '#d4af37' : '#c02020';
+    ctx.fillRect(cx - barW / 2, H * 0.82, barW * pct, 10);
+  }
+
+  function drawDoorFrame(x, y, w, h, closed) {
+    ctx.strokeStyle = '#3a3a3a';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x, y, w, h);
+    if (closed) {
+      ctx.fillStyle = '#181818';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#c04040';
+      ctx.font = '11px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText('SEALED', x + w / 2, y + h / 2);
+    } else {
+      ctx.fillStyle = 'rgba(10,10,10,0.3)';
+      ctx.fillRect(x, y, w, h);
+    }
+  }
+
+  function drawLurker(x, y, color, intensity) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (intensity - 0.6) * 2.5);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 26, 60, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function renderCameraView() {
+    ctx.fillStyle = '#020502';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#0a3a0a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(10, 10, W - 20, H - 90);
+
+    // scanlines
+    ctx.strokeStyle = 'rgba(0,60,0,0.15)';
+    for (var y = 0; y < H; y += 4) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#3a8a3a';
+    ctx.font = '13px Courier New';
+    ctx.textAlign = 'left';
+    ctx.fillText('CAM 04 - MAIN HALL', 24, 34);
+
+    // draw active characters as blips positioned by progress along a horizontal track
+    var trackY = H * 0.5;
+    ctx.strokeStyle = 'rgba(0,80,0,0.4)';
+    ctx.beginPath();
+    ctx.moveTo(40, trackY);
+    ctx.lineTo(W - 40, trackY);
+    ctx.stroke();
+
+    for (var i = 0; i < state.activeChars.length; i++) {
+      var c = state.activeChars[i];
+      if (c.id === 'underfoot' || c.id === 'lantern') continue; // not visible on this cam
+      var px = 40 + (W - 80) * Math.min(1, c.progress);
+      ctx.fillStyle = c.color;
+      ctx.beginPath();
+      ctx.arc(px, trackY, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8ac48a';
+      ctx.font = '10px Courier New';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.name, px, trackY - 16);
+    }
+
+    if (state.cameraUseHeat > 4) {
+      ctx.fillStyle = '#c47a12';
+      ctx.font = '11px Courier New';
+      ctx.textAlign = 'left';
+      ctx.fillText('WARNING: heavy monitoring detected nearby', 24, H - 110);
+    }
+  }
+
+  // ---------- Input ----------
+  leftDoorBtn.addEventListener('click', function () {
+    state.leftDoorClosed = !state.leftDoorClosed;
+    state.lastDoorFocus = 'L';
+    updateDoorUI();
+  });
+  rightDoorBtn.addEventListener('click', function () {
+    state.rightDoorClosed = !state.rightDoorClosed;
+    state.lastDoorFocus = 'R';
+    updateDoorUI();
+  });
+  camBtn.addEventListener('click', function () {
+    state.cameraOpen = !state.cameraOpen;
+    if (state.cameraOpen) {
+      state.cameraUseHeat += 2.5;
+    }
+    camBtn.className = 'camBtn' + (state.cameraOpen ? ' active' : '');
+  });
+  flashBtn.addEventListener('click', function () {
+    state.flashOn = !state.flashOn;
+    updateDoorUI();
+  });
+
+  // ---------- Screen flow ----------
+  document.getElementById('startBtn').addEventListener('click', function () {
+    startScreen.style.display = 'none';
+    showNightCard(1);
+  });
+
+  document.getElementById('nightCardBtn').addEventListener('click', function () {
+    nightCard.style.display = 'none';
+    setupNight(state.night);
+    state.running = true;
+  });
+
+  document.getElementById('retryBtn').addEventListener('click', function () {
+    gameOverScreen.style.display = 'none';
+    setupNight(state.night);
+    state.running = true;
+  });
+
+  document.getElementById('continueBtn').addEventListener('click', function () {
+    winScreen.style.display = 'none';
+    if (state.night >= state.maxNight) {
+      state.night = 1;
+      showNightCard(1);
+    } else {
+      showNightCard(state.night + 1);
+    }
+  });
+
+  function showNightCard(n) {
+    state.night = n;
+    document.getElementById('nightCardNum').textContent = 'NIGHT ' + n;
+    document.getElementById('nightCardText').textContent = nightIntroText(n);
+    nightCard.style.display = 'flex';
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

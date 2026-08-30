@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Night Shift: The Marionette Parlor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nosifer&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#08070a;
+    --panel:#141018;
+    --warn:#b0221f;
+    --warn-glow:#ff5b4d;
+    --spot:#e8c547;
+    --static:#3d2b56;
+    --ink:#cfc6c9;
+    --ink-dim:#7a7078;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; height:100%;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(61,43,86,0.25), transparent 60%),
+      var(--void);
+    color:var(--ink);
+    font-family:'Special Elite', monospace;
+    overflow-x:hidden;
+  }
+  .wrap{
+    max-width:520px;
+    margin:0 auto;
+    padding:18px 12px 40px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  h1{
+    font-family:'Nosifer', cursive;
+    font-size:clamp(18px,6vw,26px);
+    color:var(--warn-glow);
+    text-shadow:0 0 14px rgba(255,91,77,0.5), 0 0 2px #000;
+    margin:6px 0 2px;
+    text-align:center;
+    letter-spacing:0.02em;
+  }
+  .sub{
+    color:var(--ink-dim);
+    font-size:12.5px;
+    text-align:center;
+    margin-bottom:16px;
+    font-style:italic;
+  }
+
+  .hud{
+    width:100%;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:10px;
+    font-size:13px;
+    letter-spacing:0.03em;
+  }
+  .hud .time{ color:var(--spot); text-shadow:0 0 8px rgba(232,197,71,0.4); }
+  .hud .power{ color:var(--ink); }
+  .power-bar{
+    width:100px; height:8px;
+    background:#000;
+    border:1px solid rgba(232,197,71,0.3);
+    display:inline-block;
+    margin-left:6px;
+    vertical-align:middle;
+    position:relative;
+    top:-1px;
+  }
+  .power-fill{
+    height:100%;
+    background:linear-gradient(90deg, var(--warn), var(--spot));
+    transition:width .3s ease;
+  }
+
+  .stage{
+    position:relative;
+    width:100%;
+    aspect-ratio:16/10;
+    background:
+      linear-gradient(180deg, #1c1620 0%, #0b0810 70%),
+      repeating-linear-gradient(180deg, rgba(255,255,255,0.02) 0px, transparent 2px, transparent 4px);
+    border:1px solid rgba(232,197,71,0.15);
+    border-radius:4px;
+    overflow:hidden;
+    box-shadow:inset 0 0 60px rgba(0,0,0,0.8);
+  }
+  .office-view{
+    position:absolute; inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:0 6%;
+  }
+  .desk-glow{
+    position:absolute;
+    bottom:0; left:0; right:0; height:35%;
+    background:linear-gradient(180deg, transparent, rgba(232,197,71,0.06));
+  }
+  .door-slot{
+    width:26%;
+    height:78%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-end;
+    position:relative;
+  }
+  .door-label{
+    font-size:11px;
+    color:var(--ink-dim);
+    margin-bottom:6px;
+    letter-spacing:0.05em;
+  }
+  .door-window{
+    width:100%;
+    height:60%;
+    background:#050408;
+    border:2px solid #2a2230;
+    border-radius:3px;
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:34px;
+    overflow:hidden;
+  }
+  .door-window.closed::after{
+    content:"";
+    position:absolute; inset:0;
+    background:repeating-linear-gradient(90deg, #3a3040 0 6px, #221b28 6px 12px);
+  }
+  .door-window .occupant{
+    position:relative; z-index:2;
+    filter:drop-shadow(0 0 6px rgba(255,91,77,0.6));
+    animation:lurk 1.4s ease-in-out infinite;
+  }
+  @keyframes lurk{ 0%,100%{ transform:translateY(0);} 50%{ transform:translateY(-3px);} }
+  .door-window.danger{ box-shadow:0 0 18px 4px rgba(255,91,77,0.55) inset; }
+  .door-btn{
+    margin-top:8px;
+    width:100%;
+    font-family:'Special Elite', monospace;
+    font-size:12px;
+    letter-spacing:0.04em;
+    padding:8px 4px;
+    background:#1c1620;
+    color:var(--spot);
+    border:1px solid rgba(232,197,71,0.35);
+    border-radius:3px;
+    cursor:pointer;
+  }
+  .door-btn.active{
+    background:var(--warn);
+    color:#fff;
+    border-color:var(--warn-glow);
+  }
+  .center-console{
+    text-align:center;
+    color:var(--ink-dim);
+    font-size:11px;
+  }
+  .fog{
+    position:absolute; inset:0;
+    background:radial-gradient(ellipse at 50% 30%, rgba(0,0,0,0), rgba(0,0,0,0.55) 85%);
+    pointer-events:none;
+  }
+
+  .cam-view{
+    position:absolute; inset:0;
+    display:none;
+    grid-template-columns:1fr 1fr 1fr;
+    grid-template-rows:1fr 1fr;
+    gap:2px;
+    background:#000;
+    padding:2px;
+  }
+  .cam-view.show{ display:grid; }
+  .cam-cell{
+    position:relative;
+    background:#0c0a10;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    font-size:22px;
+    border:1px solid rgba(61,43,86,0.5);
+    overflow:hidden;
+  }
+  .cam-cell .roomname{
+    position:absolute; top:2px; left:4px;
+    font-size:8.5px;
+    color:var(--spot);
+    opacity:0.75;
+    letter-spacing:0.03em;
+  }
+  .cam-cell::before{
+    content:"";
+    position:absolute; inset:0;
+    background:repeating-linear-gradient(180deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 3px);
+    pointer-events:none;
+    animation:staticflicker 0.3s steps(2) infinite;
+  }
+  @keyframes staticflicker{ 0%{opacity:.5;} 50%{opacity:.9;} 100%{opacity:.5;} }
+  .cam-cell.occupied{ box-shadow:inset 0 0 16px rgba(255,91,77,0.4); }
+
+  .cam-toggle{
+    margin-top:12px;
+    width:100%;
+    font-family:'Special Elite', monospace;
+    font-size:13px;
+    letter-spacing:0.04em;
+    padding:10px;
+    background:linear-gradient(180deg,#221b28,#0f0b12);
+    color:var(--spot);
+    border:1px solid rgba(232,197,71,0.35);
+    border-radius:3px;
+    cursor:pointer;
+  }
+  .cam-toggle.active{ box-shadow:0 0 10px rgba(232,197,71,0.25); }
+
+  .log{
+    width:100%;
+    margin-top:12px;
+    font-size:11px;
+    color:var(--ink-dim);
+    min-height:18px;
+    text-align:center;
+    letter-spacing:0.02em;
+  }
+
+  .overlay{
+    position:fixed; inset:0;
+    background:#000;
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index:60;
+    flex-direction:column;
+    text-align:center;
+    padding:20px;
+  }
+  .overlay.show{ display:flex; }
+  .overlay.jumpscare{
+    background:#000;
+  }
+  .jump-face{
+    font-size:min(45vw, 220px);
+    animation:jumpin .25s ease-out;
+    filter:drop-shadow(0 0 40px rgba(255,0,0,0.7));
+  }
+  @keyframes jumpin{ 0%{ transform:scale(0.2); opacity:0;} 60%{ transform:scale(1.3);} 100%{ transform:scale(1); opacity:1;} }
+  .overlay h2{
+    font-family:'Nosifer', cursive;
+    color:var(--warn-glow);
+    font-size:24px;
+    margin:14px 0 6px;
+    text-shadow:0 0 16px rgba(255,91,77,0.6);
+  }
+  .overlay p{ color:var(--ink-dim); font-size:13px; margin:0 0 18px; max-width:300px; }
+  .overlay button{
+    font-family:'Special Elite', monospace;
+    font-size:13px;
+    padding:10px 22px;
+    background:#1c1620;
+    color:var(--spot);
+    border:1px solid rgba(232,197,71,0.4);
+    border-radius:3px;
+    cursor:pointer;
+  }
+
+  .startcard{
+    text-align:center;
+    max-width:340px;
+  }
+  .startcard p{ color:var(--ink-dim); font-size:13px; line-height:1.5; margin-bottom:18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Night Shift: The Marionette Parlor</h1>
+  <div class="sub">The performers only move when the cameras don't.</div>
+
+  <div class="hud">
+    <div class="time" id="timeDisplay">12:00 AM</div>
+    <div class="power">Power: <span id="powerNum">100</span>%
+      <span class="power-bar"><span class="power-fill" id="powerFill" style="width:100%"></span></span>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="fog"></div>
+    <div class="office-view" id="officeView">
+      <div class="door-slot">
+        <div class="door-label">WEST DOOR</div>
+        <div class="door-window closed" id="westWindow"></div>
+        <button class="door-btn" id="westBtn">CLOSE</button>
+      </div>
+      <div class="center-console">🕯️<br>office</div>
+      <div class="door-slot">
+        <div class="door-label">EAST DOOR</div>
+        <div class="door-window closed" id="eastWindow"></div>
+        <button class="door-btn" id="eastBtn">CLOSE</button>
+      </div>
+    </div>
+    <div class="desk-glow"></div>
+    <div class="cam-view" id="camView"></div>
+  </div>
+
+  <button class="cam-toggle" id="camToggle">📹 VIEW CAMERAS</button>
+  <div class="log" id="logLine">All quiet. For now.</div>
+</div>
+
+<div class="overlay show" id="startOverlay">
+  <div class="startcard">
+    <h1 style="font-size:20px;">Night Shift: The Marionette Parlor</h1>
+    <p>You're covering the graveyard shift at a shuttered pizzeria-carnival. Three retired puppet performers still roam the halls after midnight. Watch the cameras, seal the doors when something's close, and don't run out of power before 6&nbsp;AM.</p>
+    <button id="startBtn">Clock In</button>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay">
+  <div id="jumpFace" class="jump-face" style="display:none;">🎭</div>
+  <h2 id="endTitle">You Survived</h2>
+  <p id="endText">6 AM. The bell rings. Time to go home.</p>
+  <button id="endBtn">Clock In Again</button>
+</div>
+
+<script>
+(function(){
+  const ROOMS = {
+    stage: 'Show Stage', dining: 'Dining Area', backstage: 'Backstage',
+    storage: 'Storage', westhall: 'West Hall', easthall: 'East Hall'
+  };
+
+  const puppets = [
+    { name:'The Jester', emoji:'🃏', path:['stage','dining','easthall'], idx:0, atDoor:false, side:'east', moveChance:0.28 },
+    { name:'The Ringmaster', emoji:'🎩', path:['storage','backstage','westhall'], idx:0, atDoor:false, side:'west', moveChance:0.22 },
+    { name:'The Acrobat', emoji:'🤹', path:['dining','stage','backstage','westhall'], idx:0, atDoor:false, side:'west', moveChance:0.18 }
+  ];
+
+  let power = 100;
+  let gameMinutes = 0; // 0..360 (12am..6am)
+  let doors = { west:false, east:false }; // false = open
+  let camerasUp = false;
+  let running = false;
+  let dangerTimers = { west:0, east:0 };
+  let tickHandle = null;
+
+  const timeDisplay = document.getElementById('timeDisplay');
+  const powerNum = document.getElementById('powerNum');
+  const powerFill = document.getElementById('powerFill');
+  const westWindow = document.getElementById('westWindow');
+  const eastWindow = document.getElementById('eastWindow');
+  const westBtn = document.getElementById('westBtn');
+  const eastBtn = document.getElementById('eastBtn');
+  const camView = document.getElementById('camView');
+  const camToggle = document.getElementById('camToggle');
+  const logLine = document.getElementById('logLine');
+  const startOverlay = document.getElementById('startOverlay');
+  const endOverlay = document.getElementById('endOverlay');
+
+  function formatTime(min){
+    const hour = Math.floor(min/60);
+    const displayHour = hour===0 ? 12 : hour;
+    const mm = Math.floor(min%60).toString().padStart(2,'0');
+    return `${displayHour}:${mm} AM`;
+  }
+
+  function buildCamGrid(){
+    camView.innerHTML = '';
+    Object.entries(ROOMS).forEach(([key,label])=>{
+      const cell = document.createElement('div');
+      cell.className = 'cam-cell';
+      cell.dataset.room = key;
+      const nameEl = document.createElement('div');
+      nameEl.className = 'roomname';
+      nameEl.textContent = 'CAM — ' + label;
+      cell.appendChild(nameEl);
+      camView.appendChild(cell);
+    });
+  }
+
+  function renderCams(){
+    document.querySelectorAll('.cam-cell').forEach(cell=>{
+      const room = cell.dataset.room;
+      const occupants = puppets.filter(p => p.path[p.idx]===room && !p.atDoor);
+      cell.classList.toggle('occupied', occupants.length>0);
+      let icon = cell.querySelector('.cam-icon');
+      if(icon) icon.remove();
+      if(occupants.length){
+        icon = document.createElement('div');
+        icon.className = 'cam-icon';
+        icon.textContent = occupants.map(o=>o.emoji).join(' ');
+        cell.appendChild(icon);
+      }
+    });
+  }
+
+  function renderDoors(){
+    westWindow.classList.toggle('closed', doors.west);
+    eastWindow.classList.toggle('closed', doors.east);
+    westBtn.textContent = doors.west ? 'OPEN' : 'CLOSE';
+    eastBtn.textContent = doors.east ? 'OPEN' : 'CLOSE';
+    westBtn.classList.toggle('active', doors.west);
+    eastBtn.classList.toggle('active', doors.east);
+
+    const westPuppet = puppets.find(p=>p.atDoor && p.side==='west');
+    const eastPuppet = puppets.find(p=>p.atDoor && p.side==='east');
+
+    westWindow.innerHTML = '';
+    eastWindow.innerHTML = '';
+    if(westPuppet && !doors.west){
+      const s = document.createElement('span');
+      s.className='occupant'; s.textContent = westPuppet.emoji;
+      westWindow.appendChild(s);
+      westWindow.classList.add('danger');
+    } else { westWindow.classList.remove('danger'); }
+    if(eastPuppet && !doors.east){
+      const s = document.createElement('span');
+      s.className='occupant'; s.textContent = eastPuppet.emoji;
+      eastWindow.appendChild(s);
+      eastWindow.classList.add('danger');
+    } else { eastWindow.classList.remove('danger'); }
+  }
+
+  function log(msg){ logLine.textContent = msg; }
+
+  function moveTick(){
+    puppets.forEach(p=>{
+      if(p.atDoor) return; // waiting at the door already
+      if(Math.random() < p.moveChance){
+        if(p.idx < p.path.length - 1){
+          p.idx++;
+        } else {
+          // reached hallway end -> now at door
+          p.atDoor = true;
+          log(p.name + ' is at the ' + (p.side==='west'?'West':'East') + ' door.');
+        }
+      }
+    });
+    renderCams();
+    renderDoors();
+  }
+
+  function doorLogicTick(){
+    ['west','east'].forEach(side=>{
+      const puppet = puppets.find(p=>p.atDoor && p.side===side);
+      if(puppet){
+        if(doors[side]){
+          // blocked — chance to give up and retreat
+          dangerTimers[side] = 0;
+          if(Math.random() < 0.35){
+            puppet.atDoor = false;
+            puppet.idx = 0;
+            log(puppet.name + ' skulks back into the dark.');
+          }
+        } else {
+          dangerTimers[side]++;
+          if(dangerTimers[side] >= 3){
+            triggerJumpscare(puppet);
+          } else if(dangerTimers[side] === 1){
+            log('Something is at the ' + (side==='west'?'West':'East') + ' door. Close it!');
+          }
+        }
+      } else {
+        dangerTimers[side] = 0;
+      }
+    });
+    renderDoors();
+  }
+
+  function triggerJumpscare(puppet){
+    running = false;
+    clearInterval(tickHandle);
+    document.getElementById('jumpFace').style.display = 'block';
+    document.getElementById('jumpFace').textContent = puppet.emoji;
+    document.getElementById('endTitle').textContent = 'Caught';
+    document.getElementById('endText').textContent = puppet.name + ' found you. The shift ends here.';
+    endOverlay.classList.add('show');
+  }
+
+  function powerOutCheck(){
+    if(power <= 0 && running){
+      running = false;
+      clearInterval(tickHandle);
+      document.getElementById('jumpFace').style.display = 'none';
+      document.getElementById('endTitle').textContent = 'Power Failure';
+      document.getElementById('endText').textContent = 'The lights die at ' + formatTime(gameMinutes) + '. In the dark, you hear footsteps from every direction.';
+      endOverlay.classList.add('show');
+    }
+  }
+
+  function tick(){
+    if(!running) return;
+
+    // time advances
+    gameMinutes += 60/45; // 6 hours over ~4.5 min real time
+    if(gameMinutes >= 360){
+      running = false;
+      clearInterval(tickHandle);
+      document.getElementById('jumpFace').style.display = 'none';
+      document.getElementById('endTitle').textContent = 'You Survived';
+      document.getElementById('endText').textContent = '6 AM. The bell rings. Time to go home.';
+      endOverlay.classList.add('show');
+      return;
+    }
+    timeDisplay.textContent = formatTime(gameMinutes);
+
+    // power drain
+    let drain = 0.35;
+    if(doors.west) drain += 0.55;
+    if(doors.east) drain += 0.55;
+    if(camerasUp) drain += 0.25;
+    power = Math.max(0, power - drain);
+    powerNum.textContent = Math.round(power);
+    powerFill.style.width = power + '%';
+    powerOutCheck();
+    if(!running) return;
+
+    doorLogicTick();
+
+    if(Math.floor(gameMinutes) % 3 === 0){
+      moveTick();
+    }
+  }
+
+  westBtn.addEventListener('click', ()=>{
+    if(!running) return;
+    doors.west = !doors.west;
+    renderDoors();
+  });
+  eastBtn.addEventListener('click', ()=>{
+    if(!running) return;
+    doors.east = !doors.east;
+    renderDoors();
+  });
+
+  camToggle.addEventListener('click', ()=>{
+    if(!running) return;
+    camerasUp = !camerasUp;
+    camView.classList.toggle('show', camerasUp);
+    camToggle.classList.toggle('active', camerasUp);
+    camToggle.textContent = camerasUp ? '✖ CLOSE CAMERAS' : '📹 VIEW CAMERAS';
+    if(camerasUp) renderCams();
+  });
+
+  function startGame(){
+    power = 100;
+    gameMinutes = 0;
+    doors = { west:false, east:false };
+    camerasUp = false;
+    dangerTimers = { west:0, east:0 };
+    puppets.forEach((p,i)=>{ p.idx = 0; p.atDoor = false; });
+    camView.classList.remove('show');
+    camToggle.classList.remove('active');
+    camToggle.textContent = '📹 VIEW CAMERAS';
+    powerNum.textContent = 100;
+    powerFill.style.width = '100%';
+    timeDisplay.textContent = '12:00 AM';
+    log('All quiet. For now.');
+    buildCamGrid();
+    renderCams();
+    renderDoors();
+    startOverlay.classList.remove('show');
+    endOverlay.classList.remove('show');
+    running = true;
+    clearInterval(tickHandle);
+    tickHandle = setInterval(tick, 1000);
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('endBtn').addEventListener('click', startGame);
+
+  buildCamGrid();
+})();
+</script>
+</body>
+</html>

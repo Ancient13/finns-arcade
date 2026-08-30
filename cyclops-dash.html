@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyclops Dash</title>
+<script src="leaderboard.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #1b1830;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #f1efe8;
+    padding: 24px 16px;
+  }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; letter-spacing: 0.5px; }
+  p.sub { margin: 0 0 20px; font-size: 14px; color: #b4b2a9; }
+  .panel {
+    width: 100%; max-width: 480px; background: #26215c;
+    border-radius: 16px; padding: 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+  .hud { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; padding: 0 4px; }
+  .hud .label { font-size: 12px; color: #b4b2a9; text-transform: uppercase; letter-spacing: 0.5px; }
+  .hud .value { font-size: 24px; font-weight: 600; }
+  canvas {
+    display: block; width: 100%; aspect-ratio: 380 / 220;
+    background: #2c2856; border-radius: 12px;
+    touch-action: manipulation; cursor: pointer;
+  }
+  .controls { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+  button {
+    background: #3c3489; color: #f1efe8; border: none;
+    padding: 10px 22px; border-radius: 8px; font-size: 14px;
+    font-weight: 500; cursor: pointer; transition: background 0.15s ease;
+  }
+  button:hover { background: #534ab7; }
+  button:active { transform: scale(0.97); }
+  .hint { text-align: center; margin-top: 14px; font-size: 12px; color: #888780; }
+</style>
+</head>
+<body>
+
+<h1>Cyclops Dash</h1>
+<p class="sub">An original one-eyed hero. Dodge the emoji hazards, grab the power-ups.</p>
+
+<div class="panel">
+  <div class="hud">
+    <div><div class="label">Score</div><div class="value" id="score">0</div></div>
+    <div><div class="label">Best</div><div class="value" id="best">0</div></div>
+  </div>
+  <canvas id="game" width="380" height="220"></canvas>
+  <div class="controls"><button id="restart">Restart</button></div>
+  <p class="hint">Tap the canvas, click, or press space to jump &middot; grab &#128142; and &#11088;</p>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const restartBtn = document.getElementById('restart');
+
+const W = 380, H = 220;
+const GROUND_Y = 170;
+const OBSTACLE_EMOJIS = ['\u{1F494}', '\u{1F4DB}', '\u{1F335}', '\u26A0\uFE0F'];
+let state, best = Number(localStorage.getItem('cyclopsDashBest') || 0);
+let gameOverShown = false;
+bestEl.textContent = best;
+
+function reset() {
+  gameOverShown = false;
+  state = {
+    playerY: GROUND_Y, vy: 0, jumping: false,
+    obstacles: [], powerups: [],
+    frame: 0, speed: 4.2, score: 0, over: false,
+    blink: 0, shield: 0
+  };
+  scoreEl.textContent = '0';
+}
+reset();
+
+function jump() {
+  if (state.over) { reset(); return; }
+  if (!state.jumping) { state.vy = -9.5; state.jumping = true; }
+}
+canvas.addEventListener('pointerdown', jump);
+window.addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); jump(); } });
+restartBtn.addEventListener('click', reset);
+
+function spawnObstacle() {
+  const emoji = OBSTACLE_EMOJIS[Math.floor(Math.random() * OBSTACLE_EMOJIS.length)];
+  state.obstacles.push({ x: W, w: 26, h: 26, emoji });
+}
+function spawnPowerup() {
+  const roll = Math.random();
+  const type = roll < 0.55 ? 'gem' : 'shield';
+  const emoji = type === 'gem' ? '\u{1F48E}' : '\u2B50';
+  state.powerups.push({ x: W, y: GROUND_Y - 55 - Math.random() * 25, emoji, type, taken: false });
+}
+
+function drawCyclops(px, py) {
+  const bodyW = 34, bodyH = 40;
+  const bx = px - bodyW / 2, by = py - bodyH;
+
+  if (state.shield > 0) {
+    ctx.strokeStyle = `rgba(250,199,117,${0.4 + 0.3 * Math.sin(state.frame * 0.3)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px, by + bodyH * 0.4, 28, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#7F77DD';
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bodyW, bodyH, 14);
+  ctx.fill();
+
+  ctx.fillStyle = '#534AB7';
+  ctx.beginPath();
+  ctx.moveTo(px, by - 10);
+  ctx.lineTo(px - 6, by);
+  ctx.lineTo(px + 6, by);
+  ctx.closePath();
+  ctx.fill();
+
+  const eyeR = 10, eyeCx = px, eyeCy = by + bodyH * 0.42;
+  ctx.fillStyle = '#F1EFE8';
+  ctx.beginPath();
+  ctx.arc(eyeCx, eyeCy, eyeR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#3C3489';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  if (state.blink < 4) {
+    ctx.fillStyle = '#7F77DD';
+    ctx.fillRect(eyeCx - eyeR, eyeCy - 2, eyeR * 2, 4);
+  } else {
+    ctx.fillStyle = '#26215C';
+    ctx.beginPath();
+    ctx.arc(eyeCx + (state.jumping ? 2 : 0), eyeCy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = '#534AB7';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  const legOff = state.over ? 0 : Math.sin(state.frame * 0.3) * 4;
+  ctx.beginPath();
+  ctx.moveTo(bx + 8, by + bodyH - 4);
+  ctx.lineTo(bx + 8 - legOff, by + bodyH + 8);
+  ctx.moveTo(bx + bodyW - 8, by + bodyH - 4);
+  ctx.lineTo(bx + bodyW - 8 + legOff, by + bodyH + 8);
+  ctx.stroke();
+}
+
+function drawObstacle(o) {
+  ctx.font = '24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(o.emoji, o.x + o.w / 2, GROUND_Y);
+}
+function drawPowerup(o, i) {
+  const bob = Math.sin(state.frame * 0.12 + i) * 4;
+  ctx.font = '22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(o.emoji, o.x, o.y + bob);
+}
+
+function loop() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(241,239,232,0.15)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + 2);
+  ctx.lineTo(W, GROUND_Y + 2);
+  ctx.stroke();
+
+  if (!state.over) {
+    state.frame++;
+    state.blink = state.frame % 90;
+    if (state.shield > 0) state.shield--;
+
+    state.vy += 0.55;
+    state.playerY += state.vy;
+    if (state.playerY > GROUND_Y) { state.playerY = GROUND_Y; state.vy = 0; state.jumping = false; }
+
+    state.speed = Math.min(8, 4.2 + state.score * 0.02);
+    if (state.frame % Math.max(45, Math.floor(70 - state.speed * 3)) === 0) spawnObstacle();
+    if (state.frame % 260 === 0) spawnPowerup();
+
+    state.obstacles.forEach(o => o.x -= state.speed);
+    state.obstacles = state.obstacles.filter(o => o.x + o.w > -5);
+    state.powerups.forEach(o => o.x -= state.speed);
+    state.powerups = state.powerups.filter(o => o.x > -20 && !o.taken);
+
+    const px = 70, py = state.playerY;
+    for (const o of state.obstacles) {
+      const closeX = px + 8 > o.x && px - 8 < o.x + o.w;
+      const closeY = py > GROUND_Y - o.h - 4;
+      if (closeX && closeY) {
+        if (state.shield > 0) { o.x = -999; }
+        else {
+          state.over = true;
+          if (state.score > best) {
+            best = state.score;
+            bestEl.textContent = best;
+            localStorage.setItem('cyclopsDashBest', String(best));
+          }
+          if (!gameOverShown) {
+            gameOverShown = true;
+            showGameOver();
+          }
+        }
+      }
+    }
+    for (const o of state.powerups) {
+      const dx = px - o.x, dy = (py - 20) - o.y;
+      if (Math.sqrt(dx * dx + dy * dy) < 24) {
+        o.taken = true;
+        if (o.type === 'gem') state.score += 15;
+        else state.shield = 180;
+      }
+    }
+
+    if (state.frame % 6 === 0) { state.score += 1; scoreEl.textContent = state.score; }
+  }
+
+  state.powerups.forEach(drawPowerup);
+  state.obstacles.forEach(drawObstacle);
+  drawCyclops(70, state.playerY);
+
+  if (state.shield > 0 && !state.over) {
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FAC775';
+    ctx.fillText('shield ' + Math.ceil(state.shield / 60) + 's', 8, 16);
+  }
+
+  if (state.over) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Game over', W / 2, 100);
+    ctx.font = '400 13px sans-serif';
+    ctx.fillText('Click or tap to try again', W / 2, 122);
+  }
+
+  requestAnimationFrame(loop);
+}
+
+function showGameOver() {
+  let ov = document.getElementById('_cyclops_overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = '_cyclops_overlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.88)';
+    document.body.appendChild(ov);
+  }
+  HS.showGameOver({
+    key:'cyclops_dash',
+    score:state.score,
+    overlayEl:ov,
+    title:'👁️ CYCLOPS DASH — GAME OVER',
+    subtitle:'You were hit by a hazard.',
+    btnLabel:'▶ DASH AGAIN',
+    onRestart:reset,
+    hiColor:'#fac775'
+  });
+}
+requestAnimationFrame(loop);
+</script>
+
+</body>
+</html>
