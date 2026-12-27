@@ -244,7 +244,7 @@ const BASE_MAP=[
 ];
 // 0=floor 1=wall 2=box(hide) 3=sofa(hide) 4=bush(hide) 5=sprinkle 6=exit
 const COLS=20,ROWS=14,FOV=Math.PI/2.2,ZOOM=46;
-let map=[];
+let map=BASE_MAP.map(row=>[...row]);
 function buildMap(lvl){map=BASE_MAP.map(r=>[...r]);for(let i=0;i<lvl*3;i++){const r=1+Math.floor(Math.random()*(ROWS-2)),c=1+Math.floor(Math.random()*(COLS-2));if(map[r][c]===0)map[r][c]=5;}}
 function countStars(){return map.flat().filter(v=>v===5).length;}
 function cell(x,y){const c=Math.floor(x),r=Math.floor(y);if(c<0||c>=COLS||r<0||r>=ROWS)return 1;return map[r][c];}
@@ -620,8 +620,7 @@ document.getElementById('continueBtn').addEventListener('click',()=>{
     running=true;showMsg('Restored! Night '+level);
   } else {
     document.getElementById('saved-box').style.display='none';
-    showMsg('Save not found!
-Start a new game.');
+    showMsg('Save not found!\nStart a new game.');
   }
 });
 document.getElementById('shopBtn').addEventListener('click',()=>{ea();buildShop();document.getElementById('shop').style.display='flex';});

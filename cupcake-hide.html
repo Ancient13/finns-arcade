@@ -106,7 +106,7 @@ const BASE_MAP=[
   [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
 ];
 const COLS=20,ROWS=14;
-let map=[];
+let map=BASE_MAP.map(row=>[...row]);
 
 function buildMap(lvl){
   map=BASE_MAP.map(r=>[...r]);

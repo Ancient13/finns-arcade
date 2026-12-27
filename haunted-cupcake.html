@@ -142,7 +142,7 @@ const HOUSE_MAP_2=[
 // Stair positions (same tile on both floors connects them)
 const STAIR_DOWN={x:12,y:7}; // ground floor staircase tile
 const STAIR_UP={x:12,y:7};   // second floor staircase tile (same spot)
-let map=[];
+let map=HOUSE_MAP.map(row=>[...row]);
 
 // Things to eat in each room
 const EATABLES=[
