@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Snowman Guard</title>
+<style>
+html,body{margin:0;padding:0;height:100%;background:#1d2b3a;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;height:100dvh}
+canvas{display:block;max-width:100vw}
+#btns{display:flex;gap:10px;padding:8px}
+button{font-size:28px;font-weight:700;border:0;border-radius:18px;padding:12px 0;width:104px;background:#fff;color:#1d2b3a;touch-action:none}
+</style></head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<div id="wrap"><canvas id="c" width="400" height="560"></canvas>
+<div id="btns"><button id="l" aria-label="Left">⬅️</button><button id="t" aria-label="Throw">❄️</button><button id="r" aria-label="Right">➡️</button></div></div>
+<script>
+var c=document.getElementById('c'),g=c.getContext('2d');
+var W=400,H=560,GY=490,SX=75;
+var state='title',px,size,seeds,score,balls,birds,flakes,clumps,carry,keys={},cool,tick,face=1;
+var snow=[];for(var i=0;i<60;i++)snow.push({x:Math.random()*W,y:Math.random()*H,s:1+Math.random()*2});
+function fit(){var h=window.innerHeight-80,s=Math.min(window.innerWidth/W,h/H);c.style.width=W*s+'px';c.style.height=H*s+'px';}
+window.onresize=fit;fit();
+function reset(){px=250;size=0;seeds=10;score=0;balls=[];birds=[];clumps=[];carry=false;cool=0;tick=0;state='play';}
+function throwBall(){if(state!=='play'){reset();return;}if(cool>0)return;cool=16;balls.push({x:px,y:GY-70,vy:-9});}
+function hold(id,k){var b=document.getElementById(id);
+b.addEventListener('pointerdown',function(e){e.preventDefault();if(state!=='play'){reset();}keys[k]=true;});
+['pointerup','pointerleave','pointercancel'].forEach(function(n){b.addEventListener(n,function(){keys[k]=false;});});}
+hold('l','l');hold('r','r');
+document.getElementById('t').addEventListener('pointerdown',function(e){e.preventDefault();throwBall();});
+c.addEventListener('pointerdown',throwBall);
+window.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')keys.l=true;if(e.key==='ArrowRight')keys.r=true;if(e.key===' '){e.preventDefault();throwBall();}});
+window.addEventListener('keyup',function(e){if(e.key==='ArrowLeft')keys.l=false;if(e.key==='ArrowRight')keys.r=false;});
+function circ(x,y,r,f){g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,7);g.fill();}
+function ball(x,y,r){var gr=g.createRadialGradient(x-r/3,y-r/3,1,x,y,r);gr.addColorStop(0,'#fff');gr.addColorStop(1,'#bcd3e8');circ(x,y,r,gr);g.strokeStyle='#8aa9c6';g.lineWidth=2;g.stroke();}
+function emo(t,x,y,s){g.font=s+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(t,x,y);}
+function text(t,x,y,s,col){g.font='bold '+s+'px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.lineJoin='round';g.strokeStyle='#1d2b3a';g.strokeText(t,x,y);g.fillStyle=col||'#fff';g.fillText(t,x,y);}
+function update(){
+ tick++;if(cool>0)cool--;
+ if(keys.l){px-=4.5;face=-1;}if(keys.r){px+=4.5;face=1;}
+ px=Math.max(130,Math.min(W-30,px));
+ if(!carry&&clumps.length===0&&tick%40===0)clumps.push({x:160+Math.random()*210,y:-20});
+ clumps.forEach(function(k){if(k.y<GY-18)k.y+=2.5;if(!carry&&Math.abs(k.x-px)<34&&k.y>GY-110){carry=true;k.gone=true;}});
+ if(carry&&px<=140){carry=false;size++;score+=50;if(size>=9){state='win';score+=seeds*20;}}
+ if(tick%Math.max(45,110-size*7)===0){var left=Math.random()<0.3;birds.push({x:left?-20:W+20,y:60+Math.random()*200,flee:false});}
+ birds.forEach(function(b){
+  var tx=SX,ty=headY()-10;
+  if(b.flee){b.y-=6;b.x+=4;return;}
+  var dx=tx-b.x,dy=ty-b.y,d=Math.sqrt(dx*dx+dy*dy),sp=1.1+size*0.1;
+  if(d<8){seeds--;b.flee=true;if(seeds<=0)state='lose';return;}
+  b.x+=dx/d*sp;b.y+=dy/d*sp;});
+ balls.forEach(function(s){s.y+=s.vy;birds.forEach(function(b){if(!b.flee&&!s.gone&&Math.abs(b.x-s.x)<30&&Math.abs(b.y-s.y)<26){b.flee=true;s.gone=true;score+=10;}});});
+ balls=balls.filter(function(s){return !s.gone&&s.y>-20;});
+ birds=birds.filter(function(b){return b.y>-40;});
+ clumps=clumps.filter(function(k){return !k.gone;});
+}
+function parts(){var n=size||0;return [30+Math.min(n,3)*7,n>=4?16+Math.min(n-3,3)*5:0,n>=7?10+(n-6)*5:0];}
+function headY(){var p=parts(),y=GY+8-p[0]*2;if(p[1])y-=p[1]*1.7;if(p[2])y-=p[2]*1.7;return y;}
+function snowman(){
+ var p=parts(),y=GY+8-p[0];ball(SX,y,p[0]);var hy=y,hr=p[0];
+ if(p[1]){var y2=y-p[0]-p[1]*0.7;ball(SX,y2,p[1]);hy=y2;hr=p[1];}
+ if(p[2]){var y3=hy-hr-p[2]*0.7;ball(SX,y3,p[2]);hy=y3;hr=p[2];
+  circ(SX-7,hy-2,3,'#222');circ(SX+7,hy-2,3,'#222');g.fillStyle='#ff8a1f';g.beginPath();g.moveTo(SX,hy+2);g.lineTo(SX+18,hy+6);g.lineTo(SX,hy+9);g.fill();}
+ var t=hy-hr;for(var i=0;i<(seeds===undefined?10:seeds);i++){g.fillStyle='#2b2422';g.beginPath();g.ellipse(SX-16+(i%5)*8,t+3+Math.floor(i/5)*6,4,2.5,i,0,7);g.fill();}
+}
+function hero(x){
+ var y=GY;g.lineWidth=3;g.strokeStyle='#05070a';
+ function box(bx,by,w,h,r,f){g.fillStyle=f;g.beginPath();if(g.roundRect)g.roundRect(bx,by,w,h,r);else g.rect(bx,by,w,h);g.fill();g.stroke();}
+ var step=(keys.l||keys.r)?Math.sin(tick/3)*4:0;
+ box(x-17,y-30+step,15,32,6,'#23262d');box(x+2,y-30-step,15,32,6,'#23262d');
+ box(x-24,y-76,48,52,14,'#2c3038');circ(x-25,y-36,7,'#ffd23f');circ(x+25,y-36,7,'#ffd23f');
+ circ(x,y-98,31,'#2c3038');g.stroke();
+ circ(x,y-95,23,'#ffd23f');
+ g.fillStyle='#b98a45';g.beginPath();g.arc(x,y-95,23,Math.PI*1.08,Math.PI*1.92);g.lineTo(x+18,y-104);g.lineTo(x-18,y-104);g.fill();
+ circ(x-8,y-95,5,'#fff');circ(x+8,y-95,5,'#fff');circ(x-8+face,y-95,2.8,'#2a3a55');circ(x+8+face,y-95,2.8,'#2a3a55');
+ g.strokeStyle='#7a3b12';g.beginPath();g.arc(x,y-88,9,0.2,Math.PI-0.2);g.stroke();
+ if(carry)ball(x,y-148,16);
+}
+function scene(){
+ g.fillStyle='#cfdbe6';g.fillRect(0,0,W,H);
+ g.fillStyle='#b9ab96';g.fillRect(0,80,W,320);
+ g.strokeStyle='#a39581';g.lineWidth=1;for(var y=92;y<400;y+=14){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();}
+ [[50,130],[180,120],[310,110]].forEach(function(w){g.fillStyle='#eef0ee';g.fillRect(w[0],w[1],44,70);g.fillStyle='#4d5b68';g.fillRect(w[0]+5,w[1]+5,15,60);g.fillRect(w[0]+24,w[1]+5,15,60);});
+ g.fillStyle='#8f7f69';g.fillRect(0,285,270,115);g.fillStyle='#fff';g.fillRect(0,272,285,18);
+ g.fillStyle='#3a3430';[30,100,170].forEach(function(x){g.fillRect(x,315,32,28);});
+ g.strokeStyle='#5a4a3e';g.lineWidth=4;[[245,400],[370,400]].forEach(function(t){g.beginPath();g.moveTo(t[0],t[1]);g.lineTo(t[0],180);g.moveTo(t[0],290);g.lineTo(t[0]-35,220);g.moveTo(t[0],250);g.lineTo(t[0]+32,190);g.stroke();});
+ g.fillStyle='#fbfdff';g.fillRect(0,400,W,H-400);
+ g.fillStyle='#fff';snow.forEach(function(s){s.y+=s.s*0.6;if(s.y>H)s.y=0;circ(s.x,s.y,s.s,'#fff');});
+}
+function draw(){
+ scene();snowman();hero(state==='title'?250:px);
+ if(state==='title'){text('⛄ SNOWMAN GUARD',200,60,32);text('Catch snow, carry it to the snowman',200,200,18);text('Throw snowballs at the seed thieves!',200,230,18);text('Tap ❄️ to start',200,530,24,'#ffe066');return;}
+ clumps.forEach(function(k){ball(k.x,k.y,16);});
+ balls.forEach(function(s){ball(s.x,s.y,9);});
+ birds.forEach(function(b){emo('🐦',b.x,b.y,38);});
+ text('⛄ '+size+'/9',60,28,22);text('🌻 '+seeds,200,28,22);text('⭐ '+score,330,28,22);
+ if(carry)text('⬅️ Take it to the snowman!',225,535,20,'#ffe066');
+ if(state==='win'){text('SNOWMAN COMPLETE! 🎉',200,210,28,'#ffe066');text('Score '+score+' — tap ❄️ to play again',200,250,18);}
+ if(state==='lose'){text('The birds got all the seeds!',200,210,24);text('Tap ❄️ to try again',200,250,20,'#ffe066');}
+}
+var last=0,acc=0;
+function loop(t){acc+=Math.min(100,t-last);last=t;while(acc>=16.6){if(state==='play')update();acc-=16.6;}draw();requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+</script></body></html>

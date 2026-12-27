@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zappo Island</title>
+<meta name="claude:search" content="A cosy island game: buy a grey stone statue monster called Zappo, place it on your island, breed eggs and zap them in to wake it up, then it sings and earns coins. Hand-drawn 2D monster, phone-friendly, with simple music. Similar to monster-collecting island games.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1b3a;font-family:system-ui,sans-serif;color:#fff;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#game{position:relative;width:100%;height:100%;background:linear-gradient(#10264d,#1b5a74 60%,#2c7a4a 60%,#1f5a35)}
+#hud{position:absolute;top:8px;left:0;right:0;display:flex;justify-content:space-between;padding:0 14px;font-size:20px;font-weight:700;z-index:5}
+#hint{position:absolute;top:44px;left:0;right:0;text-align:center;font-size:17px;z-index:5;padding:0 14px;text-shadow:0 2px 4px #000}
+#bar{position:absolute;bottom:0;left:0;right:0;display:flex;gap:10px;justify-content:center;align-items:center;padding:10px;background:#0009;z-index:6;flex-wrap:wrap}
+button{font-size:18px;font-weight:700;padding:10px 18px;border:0;border-radius:24px;background:#ffd23f;color:#222}
+button:disabled{opacity:.4}
+#tray{display:flex;gap:8px;font-size:16px;font-weight:700}
+.eggc{display:flex;align-items:center;gap:4px;background:#fff2;padding:3px 8px;border-radius:14px}
+.dot{width:14px;height:18px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;border:2px solid #fff6;display:inline-block}
+#statue{position:absolute;display:none;transform:translate(-50%,-100%);cursor:pointer;z-index:3;line-height:0;filter:grayscale(1) brightness(.8);transition:filter 1s}
+#statue.awake{filter:none}
+#statue.sing svg{animation:sing .45s infinite alternate}
+@keyframes sing{from{transform:rotate(-5deg) scaleY(.96)}to{transform:rotate(5deg) scaleY(1.06)}}
+#statue.flash{animation:flash .15s 6}
+@keyframes flash{50%{filter:brightness(4) saturate(0)}}
+.note{position:absolute;font-size:26px;z-index:4;pointer-events:none;animation:up 1.8s ease-out forwards}
+@keyframes up{from{transform:translateY(0);opacity:1}to{transform:translateY(-110px);opacity:0}}
+#panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-55%);background:#1a1233;border:3px solid #ffd23f;border-radius:20px;padding:16px;z-index:10;display:none;min-width:260px;text-align:center}
+#panel h2{margin:0 0 8px;font-size:22px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-size:18px}
+#prog{height:10px;background:#fff3;border-radius:6px;overflow:hidden;width:90px}
+#prog i{display:block;height:100%;width:0;background:#ffd23f}
+.egg{display:inline-block;width:30px;height:38px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;border:2px solid #fff8}
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="hud"><span id="coins">🪙 150</span><span id="mute">🔊</span></div>
+  <div id="hint">Tap 🛒 Market to buy Zappo's statue!</div>
+  <div id="statue">
+    <svg viewBox="0 0 200 220" width="170" height="187" xmlns="http://www.w3.org/2000/svg">
+      <path d="M60 40 L48 6 L82 30Z M140 40 L152 6 L118 30Z" fill="#ffb02e" stroke="#7a4b00" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M100 8 L88 -2 M100 8 L112 -2" stroke="#ffe14a" stroke-width="5" stroke-linecap="round"/>
+      <path d="M170 150 Q205 140 192 100 Q190 130 160 135Z" fill="#7b3fe4" stroke="#3b1a80" stroke-width="4" stroke-linejoin="round"/>
+      <ellipse cx="100" cy="125" rx="72" ry="78" fill="#8a5cf0" stroke="#3b1a80" stroke-width="5"/>
+      <ellipse cx="100" cy="148" rx="46" ry="48" fill="#c9b0ff"/>
+      <ellipse cx="62" cy="200" rx="24" ry="14" fill="#6a3fd0" stroke="#3b1a80" stroke-width="4"/>
+      <ellipse cx="138" cy="200" rx="24" ry="14" fill="#6a3fd0" stroke="#3b1a80" stroke-width="4"/>
+      <circle cx="100" cy="95" r="34" fill="#fff" stroke="#3b1a80" stroke-width="5"/>
+      <circle cx="104" cy="97" r="17" fill="#22d3ee"/>
+      <circle cx="106" cy="98" r="8" fill="#08283a"/>
+      <circle cx="110" cy="92" r="4" fill="#fff"/>
+      <path id="mouth" d="M76 160 Q100 178 124 160" fill="none" stroke="#3b1a80" stroke-width="5" stroke-linecap="round"/>
+      <path d="M40 120 L26 118 M44 135 L28 142" stroke="#ffe14a" stroke-width="5" stroke-linecap="round"/>
+      <path d="M62 150 L72 168 L60 176" fill="none" stroke="#ffe14a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div id="panel">
+    <h2>⚡ Zap eggs into Zappo</h2>
+    <div id="rows"></div>
+    <button id="close">Close</button>
+  </div>
+  <div id="bar">
+    <button id="market">🛒 Market</button>
+    <button id="breed">🥚 Breed</button>
+    <div id="tray"></div>
+  </div>
+</div>
+<script>
+const COL=['#4aa3ff','#ff5b5b','#4fd16b'],NEED=1;
+let coins=150,placed=false,placing=false,awake=false,muted=false;
+let tray=[0,0,0],filled=[0,0,0],breeding=false;
+const $=id=>document.getElementById(id);
+const game=$('game'),statue=$('statue');
+
+function render(){
+  $('coins').textContent='🪙 '+Math.floor(coins);
+  $('tray').innerHTML=COL.map((c,i)=>`<span class="eggc"><span class="dot" style="background:${c}"></span>${tray[i]}</span>`).join('');
+  $('market').disabled=placed||placing;
+  $('breed').disabled=breeding;
+  $('rows').innerHTML=COL.map((c,i)=>`<div class="row"><span class="egg" style="background:${c}"></span><span>${filled[i]}/${NEED}</span><button data-i="${i}" ${(tray[i]<1||filled[i]>=NEED)?'disabled':''}>Zap (${tray[i]})</button></div>`).join('');
+  document.querySelectorAll('#rows button').forEach(b=>b.onclick=()=>zap(+b.dataset.i));
+}
+function hint(t){$('hint').textContent=t}
+
+$('market').onclick=()=>{
+  if(coins<100){hint('Not enough coins yet!');return}
+  coins-=100;placing=true;render();
+  hint('Tap anywhere on the grass to place Zappo!');
+};
+game.addEventListener('pointerdown',e=>{
+  if(!placing)return;
+  if(e.target.closest('#bar,#panel,#hud'))return;
+  const r=game.getBoundingClientRect();
+  statue.style.left=(e.clientX-r.left)+'px';
+  statue.style.top=Math.max(e.clientY-r.top,r.height*.35)+'px';
+  statue.style.display='block';
+  placing=false;placed=true;render();
+  hint('Zappo is asleep. Tap him, then zap eggs!');
+});
+statue.onclick=()=>{
+  if(awake){muted=!muted;$('mute').textContent=muted?'🔇':'🔊';return}
+  $('panel').style.display='block';render();
+};
+$('close').onclick=()=>{$('panel').style.display='none'};
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊'};
+
+$('breed').onclick=()=>{
+  breeding=true;render();
+  $('breed').textContent='🥚 Breeding...';
+  setTimeout(()=>{
+    tray[Math.floor(Math.random()*3)]++;
+    breeding=false;$('breed').textContent='🥚 Breed';render();
+    hint('A new egg hatched into your tray!');
+  },3000);
+};
+
+function zap(i){
+  tray[i]--;filled[i]++;
+  beep(300+i*150,.15,'square');
+  render();
+  hint('⚡ Zap!');
+  if(filled.every(f=>f>=NEED))awaken();
+}
+function awaken(){
+  $('panel').style.display='none';
+  hint('Zappo is waking up...');
+  statue.classList.add('flash');
+  setTimeout(()=>{
+    statue.classList.remove('flash');
+    statue.classList.add('awake');
+    awake=true;
+    hint('🎶 Zappo is awake and he sings! Tap him to mute.');
+    setTimeout(()=>statue.classList.add('sing'),800);
+    startSong();
+  },900);
+}
+
+/* music */
+let ac=null,step=0,songT=null;
+function audio(){
+  if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+  if(ac&&ac.state==='suspended')ac.resume();
+  return ac;
+}
+function beep(f,d,type){
+  if(muted)return;const a=audio();if(!a)return;
+  const o=a.createOscillator(),g=a.createGain();
+  o.type=type||'sine';o.frequency.value=f;
+  g.gain.setValueAtTime(.18,a.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);
+  o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);
+}
+const MEL=[262,330,392,330,294,392,523,392,262,330,392,523,494,392,330,294];
+function startSong(){
+  if(songT)return;
+  songT=setInterval(()=>{
+    const f=MEL[step%MEL.length];step++;
+    beep(f,.35,'triangle');
+    if(step%4===1)beep(f/2,.6,'sine');
+    const n=document.createElement('div');n.className='note';
+    n.textContent=['♪','♫','🎵'][step%3];
+    const r=statue.getBoundingClientRect(),g=game.getBoundingClientRect();
+    n.style.left=(r.left-g.left+40+Math.random()*80)+'px';
+    n.style.top=(r.top-g.top-10)+'px';
+    game.appendChild(n);setTimeout(()=>n.remove(),1800);
+    coins+=.5;$('coins').textContent='🪙 '+Math.floor(coins);
+  },400);
+}
+render();
+</script>
+</body>
+</html>

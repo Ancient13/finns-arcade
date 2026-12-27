@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Patu Night Watch - Practice Mode</title>
+<meta name="claude:search" content="A gentle practice version, no jump scares, of a five-night survival game. A five-night survival horror game in the style of Five Nights at Freddy's, starring Patu, a little delivery robot guarding a big library from midnight to 6 AM. You close doors, flash lights, check security cameras and manage battery power while emoji book monsters sneak closer. Jump scares, night progression, touch and keyboard controls.">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;position:absolute;left:0;top:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<canvas id="c"></canvas>
+<script>
+(function () {
+  var EF = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+  var W = 400, H = 720;
+  var cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  var dpr = 1, sc = 1, offX = 0, offY = 0;
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    var w = window.innerWidth, h = window.innerHeight;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    cv.style.width = w + 'px'; cv.style.height = h + 'px';
+    sc = Math.min(w / W, h / H);
+    offX = (w - W * sc) / 2; offY = (h - H * sc) / 2;
+  }
+  window.addEventListener('resize', resize); resize();
+
+  /* ---------- drawing helpers ---------- */
+  function rr(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+    c.lineTo(x + w, y + h - r); c.arc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+    c.lineTo(x + r, y + h); c.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+    c.lineTo(x, y + r); c.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5); c.closePath();
+  }
+  function em(ch, x, y, size, alpha) {
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    ctx.font = size + 'px ' + EF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(ch, x, y); ctx.globalAlpha = 1;
+  }
+  function txt(s, x, y, size, color, align, weight) {
+    ctx.font = (weight || 'bold') + ' ' + size + 'px Arial, Helvetica, sans-serif';
+    ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = color; ctx.fillText(s, x, y);
+  }
+  function crateAt(cx, cy, k) {
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k);
+    ctx.fillStyle = '#34373d'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-17, -11); ctx.lineTo(17, -11); ctx.lineTo(13, 10); ctx.lineTo(-13, 10); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#16171a'; rr(ctx, -11, -8, 7, 3.5, 1.5); ctx.fill(); rr(ctx, 4, -8, 7, 3.5, 1.5); ctx.fill();
+    ctx.fillStyle = '#fff'; rr(ctx, -10, -3, 20, 10, 4); ctx.fill();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2; rr(ctx, -10, -3, 20, 10, 4); ctx.stroke();
+    txt('Helsinki', 0, 2.4, 5.2, '#16171a');
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; rr(ctx, -15, -10, 30, 2.5, 1.2); ctx.fill();
+    ctx.restore();
+  }
+  function robotAt(x, y, k) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.lineJoin = 'round';
+    var i, wx = [-15, 15];
+    for (i = 0; i < 2; i++) {
+      ctx.fillStyle = '#9aa0a8'; ctx.strokeStyle = '#1c1c1e'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(wx[i], 14, 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#b784ff'; rr(ctx, -19, 14, 38, 3.5, 1.7); ctx.fill();
+    ctx.fillStyle = '#55595f'; ctx.strokeStyle = '#1c1c1e'; ctx.lineWidth = 2;
+    rr(ctx, -22, -3, 44, 19, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2b2d31'; rr(ctx, -17, -9, 34, 8, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd400'; ctx.lineWidth = 1.6; rr(ctx, -22, 4, 44, 9, 3.5); ctx.fill(); ctx.stroke();
+    txt('Patu', -9, 8.6, 7.5, '#16171a');
+    ctx.fillStyle = '#fff'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(10, 8.5, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(16.5, 8.5, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e5282b'; ctx.strokeStyle = '#1c1c1e'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(11, -4.5, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(10, -5.6, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)'; rr(ctx, -18, -1.5, 22, 3, 1.5); ctx.fill();
+    ctx.restore();
+  }
+
+  /* ---------- audio ---------- */
+  var ac = null;
+  function initAudio() {
+    if (ac) { try { if (ac.state === 'suspended') ac.resume(); } catch (e) {} return; }
+    try { var A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A(); } catch (e) { ac = null; }
+  }
+  function beep(f, d, type, v, delay, f2) {
+    if (!ac) return;
+    try {
+      var t0 = ac.currentTime + (delay || 0);
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'square'; o.frequency.setValueAtTime(f, t0);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+      g.gain.setValueAtTime(v || 0.05, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.02);
+    } catch (e) {}
+  }
+  function noise(d, v) {
+    if (!ac) return;
+    try {
+      var n = Math.floor(ac.sampleRate * d), buf = ac.createBuffer(1, n, ac.sampleRate), data = buf.getChannelData(0), i;
+      for (i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      var s = ac.createBufferSource(), g = ac.createGain();
+      s.buffer = buf; g.gain.value = v || 0.2; s.connect(g); g.connect(ac.destination); s.start();
+    } catch (e) {}
+  }
+  function sClick() { beep(220, 0.05, 'square', 0.05); }
+  function sThump() { beep(70, 0.3, 'sine', 0.2); noise(0.15, 0.08); }
+  function sBang() { noise(0.25, 0.18); beep(110, 0.2, 'sawtooth', 0.08); }
+  function sCam() { beep(900, 0.04, 'square', 0.03); beep(600, 0.05, 'square', 0.03, 0.05); }
+  function sScare() { noise(1.2, 0.5); beep(90, 1.2, 'sawtooth', 0.18, 0, 40); beep(1400, 0.9, 'square', 0.08, 0, 300); }
+  function sChime() { var n = [523, 659, 784, 1047, 784, 1047, 1319], i; for (i = 0; i < n.length; i++) beep(n[i], 0.35, 'triangle', 0.09, i * 0.22); }
+  function sStop() { beep(330, 0.3, 'square', 0.06, 0, 110); }
+
+  /* ---------- game data ---------- */
+  var DUR = 240, HOUR = 40, LAST_NIGHT = 5;
+  var HOURS = ['12 AM', '1 AM', '2 AM', '3 AM', '4 AM', '5 AM'];
+  var ROOMS = {
+    E: { n: 'Entrance Hall', bg: '#2a3040', props: [['🚪', 90, 190, 70], ['🪴', 330, 200, 50], ['🚪', 310, 190, 70]] },
+    S: { n: 'Shelves', bg: '#33302a', props: [['📚', 70, 170, 50], ['📚', 160, 170, 50], ['📚', 250, 170, 50], ['📚', 340, 170, 50]] },
+    L3: { n: 'Lift Lobby', bg: '#2b3238', props: [['🛗', 110, 190, 80], ['🛗', 290, 190, 80]] },
+    R: { n: 'Reading Room', bg: '#392b30', props: [['🛋️', 90, 360, 60], ['🪑', 310, 360, 50], ['📖', 200, 180, 40], ['🪟', 200, 130, 60]] },
+    B: { n: 'Basement', bg: '#1f2a26', props: [['📦', 90, 380, 54], ['📦', 130, 400, 46], ['🧰', 300, 390, 50], ['🕸️', 340, 130, 44]] }
+  };
+  var ROOM_KEYS = ['E', 'S', 'L3', 'R', 'B'];
+  var SLOTS = [[120, 300], [280, 300], [200, 390], [200, 250]];
+
+  var DEFS = [
+    { id: 'worm', name: 'Bookworm Benny', e: '🐛', door: 'L', path: ['B', 'S', 'LH', 'OL'], aggr: [3, 5, 7, 9, 12], intv: 5, grace: 2.6 },
+    { id: 'ghost', name: 'the Overdue Ghost', e: '👻', door: 'R', path: ['R', 'L3', 'RH', 'OR'], aggr: [2, 4, 6, 8, 11], intv: 6, grace: 2.4 },
+    { id: 'bat', name: 'Zoomy the Bat', e: '🦇', door: 'L', path: ['E', 'L3', 'LH', 'OL'], aggr: [0, 0, 4, 7, 10], intv: 7, grace: 1.2 },
+    { id: 'dewey', name: 'Count Dewey', e: '🧛', door: 'W', path: ['E', 'R', 'S', 'W'], aggr: [0, 0, 0, 5, 9], intv: 6, grace: 3.0 }
+  ];
+
+  var state = 'title', clock = 0, night = 1, saved = 1;
+  try { saved = parseInt(localStorage.getItem('patuNight') || '1', 10) || 1; } catch (e) { saved = 1; }
+  if (saved > LAST_NIGHT) saved = LAST_NIGHT;
+
+  var t, power, door, doorAmt, held, tablet, cam, freeze, estopUsed, powerOut, poT, mon;
+  var hellos = 0, introT = 0, scareT = 0, scareM = null, scareName = '', deadAt = 0, winT = 0;
+  door = { L: 0, R: 0 }; doorAmt = { L: 0, R: 0 }; held = { L: false, R: false, C: false, D: false };
+
+  function setupNight() {
+    t = 0; power = 100; door = { L: 0, R: 0 }; doorAmt = { L: 0, R: 0 };
+    held = { L: false, R: false, C: false, D: false }; tablet = false; cam = 0;
+    freeze = 0; estopUsed = false; powerOut = false; poT = 0;
+    mon = [];
+    for (var i = 0; i < DEFS.length; i++) {
+      var d = DEFS[i];
+      mon.push({ d: d, on: d.aggr[night - 1] > 0, st: 0, mt: d.intv * (0.6 + Math.random() * 0.8), ar: 0, wait: 0, rep: 0, side: 'L' });
+      if (d.id === 'bat') pickBatSide(mon[i]);
+    }
+  }
+  function pickBatSide(m) {
+    m.side = Math.random() < 0.5 ? 'L' : 'R';
+    m.d = { id: 'bat', name: m.d.name, e: m.d.e, door: m.side, aggr: m.d.aggr, intv: m.d.intv, grace: m.d.grace,
+      path: ['E', 'L3', m.side === 'L' ? 'LH' : 'RH', m.side === 'L' ? 'OL' : 'OR'] };
+  }
+  function usage() {
+    if (powerOut) return 0;
+    return 1 + door.L + door.R + (held.L ? 1 : 0) + (held.R ? 1 : 0) + (held.C ? 1 : 0) + (tablet ? 1 : 0);
+  }
+  function roomOf(m) { return m.d.path[m.st]; }
+  function atDoor(m) { return m.st === m.d.path.length - 1; }
+
+  function startIntro() { setupNight(); state = 'intro'; introT = 3.2; initAudio(); }
+  function doScare(m) {
+    state = 'scare'; scareT = 2.0; scareM = m; scareName = m.d.name; tablet = false; hellos++;
+    held = { L: false, R: false, C: false, D: false };
+    beep(659, 0.12, 'triangle', 0.06); beep(880, 0.2, 'triangle', 0.06, 0.12);
+  }
+  function resetMon(m) {
+    m.st = 0; m.ar = 0; m.wait = 0; m.rep = 0; m.mt = m.d.intv * (1 + Math.random());
+    if (m.d.id === 'bat') pickBatSide(m);
+  }
+  function winNight() {
+    state = 'win'; winT = 0; sChime();
+    var nxt = Math.min(LAST_NIGHT, night + 1);
+    if (night < LAST_NIGHT && nxt > saved) saved = nxt;
+    try { localStorage.setItem('patuNight', String(night >= LAST_NIGHT ? 1 : saved)); } catch (e) {}
+    if (night >= LAST_NIGHT) saved = 1;
+  }
+
+  /* ---------- buttons ---------- */
+  function getButtons() {
+    var b = [{ id: 'dock', x: 140, y: 496, w: 120, h: 72 }], i, labels = [['dl', '🚪', 'Door'], ['ll', '💡', 'Light'], ['lc', '🪟', 'Window'], ['tab', '📟', 'Cams'], ['lr', '💡', 'Light'], ['dr', '🚪', 'Door']];
+    for (i = 0; i < 6; i++) b.push({ id: labels[i][0], e: labels[i][1], cap: labels[i][2], x: 6 + i * 66, y: 618, w: 58, h: 84 });
+    b.push({ id: 'estop', x: W - 56, y: 62, w: 44, h: 44, round: true });
+    if (tablet) for (i = 0; i < 5; i++) b.push({ id: 'cam' + i, x: 19 + i * 74, y: 552, w: 66, h: 44, label: String(i + 1) });
+    return b;
+  }
+  var ptrHold = {};
+  function pressButton(bt, pid) {
+    if (powerOut && bt.id !== 'estop' && bt.id !== 'dock') return;
+    var id = bt.id;
+    if (id === 'dl') { door.L ^= 1; sClick(); }
+    else if (id === 'dr') { door.R ^= 1; sClick(); }
+    else if (id === 'tab') { tablet = !tablet; sCam(); }
+    else if (id === 'll') { held.L = true; ptrHold[pid] = 'L'; sClick(); }
+    else if (id === 'lr') { held.R = true; ptrHold[pid] = 'R'; sClick(); }
+    else if (id === 'dock') { held.D = true; ptrHold[pid] = 'D'; }
+    else if (id === 'lc') { held.C = true; ptrHold[pid] = 'C'; sClick(); }
+    else if (id === 'estop') doEstop();
+    else if (id.indexOf('cam') === 0) { cam = parseInt(id.substr(3), 10); sCam(); }
+  }
+  function doEstop() {
+    if (estopUsed || state !== 'play') return;
+    estopUsed = true; freeze = 8; sStop();
+  }
+
+  function toLogical(e) { return { x: (e.clientX - offX) / sc, y: (e.clientY - offY) / sc }; }
+  cv.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); initAudio();
+    var q = toLogical(e), i;
+    if (state === 'title') {
+      var n = Math.floor((q.x - 20) / 72) + 1;
+      if (q.y > 520 && q.y < 586 && n >= 1 && n <= 5) { night = n; hellos = 0; startIntro(); }
+      return;
+    }
+    if (state === 'dead') { if (clock - deadAt > 0.7) startIntro(); return; }
+    if (state === 'win') {
+      if (winT > 3) {
+        if (night >= LAST_NIGHT) { state = 'title'; night = 1; saved = 1; }
+        else { night++; startIntro(); }
+      }
+      return;
+    }
+    if (state !== 'play') return;
+    if (q.x < 90 && q.y < 36) { state = 'title'; return; }
+    var bs = getButtons();
+    for (i = bs.length - 1; i >= 0; i--) {
+      var bt = bs[i];
+      if (q.x >= bt.x && q.x <= bt.x + bt.w && q.y >= bt.y && q.y <= bt.y + bt.h) {
+        pressButton(bt, e.pointerId);
+        try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+        return;
+      }
+    }
+  });
+  function release(e) { var k = ptrHold[e.pointerId]; if (k) { held[k] = false; delete ptrHold[e.pointerId]; } }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+
+  window.addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if (e.repeat) return;
+    initAudio();
+    if (state === 'title' && k >= '1' && k <= '5') { night = parseInt(k, 10); hellos = 0; startIntro(); return; }
+    if (state === 'dead' && (k === ' ' || k === 'enter') && clock - deadAt > 0.7) { startIntro(); return; }
+    if (state === 'win' && winT > 3 && (k === ' ' || k === 'enter')) {
+      if (night >= LAST_NIGHT) { state = 'title'; night = 1; saved = 1; } else { night++; startIntro(); }
+      return;
+    }
+    if (state !== 'play') return;
+    if (k === 'x') doEstop();
+    if (k === 'r') held.D = true;
+    if (powerOut) return;
+    if (k === 'a') { door.L ^= 1; sClick(); }
+    else if (k === 'd') { door.R ^= 1; sClick(); }
+    else if (k === 'q') held.L = true;
+    else if (k === 'e') held.R = true;
+    else if (k === 'w') held.C = true;
+    else if (k === 'r') held.D = true;
+    else if (k === ' ' || k === 'tab') { e.preventDefault(); tablet = !tablet; sCam(); }
+    else if (k >= '1' && k <= '5') { cam = parseInt(k, 10) - 1; tablet = true; sCam(); }
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key.toLowerCase();
+    if (k === 'q') held.L = false; else if (k === 'e') held.R = false; else if (k === 'w') held.C = false; else if (k === 'r') held.D = false;
+  });
+
+  /* ---------- update ---------- */
+  function updateMonster(m, dt) {
+    if (!m.on) return;
+    var d = m.d, last = d.path.length - 1, aggr = d.aggr[night - 1];
+    if (m.st < last) {
+      m.mt -= dt * (held.D ? 1.8 : 1);
+      if (m.mt <= 0) {
+        m.mt = d.intv * (0.8 + Math.random() * 0.4);
+        if (Math.random() * 20 < aggr) {
+          m.st++;
+          if (m.st === last) { m.ar = 0; m.wait = 0; m.rep = 0; sThump(); }
+        }
+      }
+      return;
+    }
+    // at the final stage
+    if (d.door === 'W') {
+      if (held.C && !powerOut) {
+        m.rep += dt;
+        if (m.rep > 0.8) { m.st = 0; m.rep = 0; m.ar = 0; sBang(); return; }
+      } else m.rep = Math.max(0, m.rep - dt);
+      m.ar += dt;
+      if (m.ar > d.grace) doScare(m);
+      return;
+    }
+    if (door[d.door]) {
+      m.ar = 0; m.wait += dt;
+      if (m.wait > 2.6) {
+        m.st = Math.max(0, last - 2); m.wait = 0; m.mt = d.intv; sBang();
+        if (d.id === 'bat') { m.st = 0; pickBatSide(m); }
+      }
+    } else {
+      m.wait = 0; m.ar += dt;
+      if (m.ar > d.grace) doScare(m);
+    }
+  }
+
+  function update(dt) {
+    clock += dt;
+    if (state === 'intro') { introT -= dt; if (introT <= 0) state = 'play'; return; }
+    if (state === 'scare') { scareT -= dt; if (scareT <= 0) { state = 'play'; for (var q2 = 0; q2 < mon.length; q2++) if (mon[q2] === scareM) resetMon(mon[q2]); } return; }
+    if (state === 'win') { winT += dt; return; }
+    if (state !== 'play') return;
+    t += dt;
+    doorAmt.L += (door.L - doorAmt.L) * Math.min(1, dt * 9);
+    doorAmt.R += (door.R - doorAmt.R) * Math.min(1, dt * 9);
+    if (held.D) { held.L = held.R = held.C = false; tablet = false; power = Math.min(100, power + 0.8 * dt); if (powerOut && power >= 5) { powerOut = false; poT = 0; } }
+    power = 100;
+    if (power <= 0 && !powerOut) {
+      power = 0; powerOut = true; poT = 7; door = { L: 0, R: 0 }; tablet = false; held.L = held.R = held.C = false;
+      beep(200, 0.8, 'sawtooth', 0.1, 0, 40);
+    }
+    if (powerOut) {
+      if (!held.D) poT -= dt;
+      if (poT <= 0) {
+        var act = [], i;
+        for (i = 0; i < mon.length; i++) if (mon[i].on) act.push(mon[i]);
+        doScare(act[Math.floor(Math.random() * act.length)]);
+        return;
+      }
+    }
+    if (freeze > 0) freeze -= dt;
+    else for (var j = 0; j < mon.length; j++) { updateMonster(mon[j], dt); if (state === 'scare') return; }
+    if (t >= DUR) t = 0;
+  }
+
+  /* ---------- drawing ---------- */
+  function drawMonsterInDoor(m, side) {
+    var cx = side === 'L' ? 62 : 338, cy = 330;
+    var big = atDoor(m);
+    em(m.d.e, cx, big ? cy : 250, big ? 110 : 42, big ? 1 : 0.8);
+  }
+
+  function drawOffice() {
+    var i, m;
+    ctx.fillStyle = '#1a2030'; ctx.fillRect(0, 0, W, 610);
+    for (i = 0; i < 8; i++) { ctx.fillStyle = (i % 2) ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.12)'; ctx.fillRect(i * 50, 0, 50, 480); }
+    // floor
+    ctx.fillStyle = '#3a2d22'; ctx.fillRect(0, 470, W, 140);
+    for (i = 0; i < 7; i++) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 484 + i * 20, W, 2); }
+    // window
+    var wl = held.C && !powerOut;
+    ctx.fillStyle = wl ? '#b9c6e8' : '#0b1430'; rr(ctx, 130, 120, 140, 180, 8); ctx.fill();
+    if (!wl) { em('🌙', 235, 160, 34); em('✨', 160, 150, 14); em('✨', 190, 220, 10); }
+    for (i = 0; i < mon.length; i++) {
+      m = mon[i];
+      if (m.on && m.d.door === 'W' && atDoor(m) && wl) em(m.d.e, 200, 215, 130);
+    }
+    ctx.strokeStyle = '#3d4458'; ctx.lineWidth = 6; rr(ctx, 130, 120, 140, 180, 8); ctx.stroke();
+    ctx.fillStyle = '#3d4458'; ctx.fillRect(198, 120, 4, 180);
+    // doorways
+    var sides = ['L', 'R'], s;
+    for (s = 0; s < 2; s++) {
+      var sd = sides[s], x0 = sd === 'L' ? 14 : 290, lit = held[sd] && !powerOut;
+      ctx.fillStyle = lit ? '#e9dfae' : '#05060c'; ctx.fillRect(x0, 150, 96, 320);
+      if (lit) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2;
+        for (i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(x0, 150 + i * 70); ctx.lineTo(x0 + 96, 150 + i * 70); ctx.stroke(); }
+        for (i = 0; i < mon.length; i++) {
+          m = mon[i];
+          if (!m.on || m.d.door !== sd) continue;
+          var rm = roomOf(m);
+          if (rm === (sd === 'L' ? 'LH' : 'RH') || rm === (sd === 'L' ? 'OL' : 'OR')) drawMonsterInDoor(m, sd);
+        }
+      }
+      // door panel
+      var ph = 320 * doorAmt[sd];
+      if (ph > 1) {
+        ctx.fillStyle = '#7d858c'; ctx.fillRect(x0, 150, 96, ph);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        for (i = 0; i < ph; i += 22) ctx.fillRect(x0, 150 + i, 96, 3);
+        ctx.fillStyle = '#5c636a'; ctx.fillRect(x0, 150 + ph - 8, 96, 8);
+      }
+      ctx.strokeStyle = '#2a3140'; ctx.lineWidth = 8; ctx.strokeRect(x0 - 3, 147, 102, 326);
+    }
+    // darkness
+    var flick = (power < 20 && Math.random() < 0.05) ? 0.2 : 0;
+    ctx.fillStyle = 'rgba(0,0,25,' + ((powerOut ? 0.86 : 0.12) + flick) + ')'; ctx.fillRect(0, 0, W, 610);
+    // Patu's dock (drawn above the darkness so it is easy to find)
+    var ch = held.D;
+    ctx.fillStyle = ch ? 'rgba(120,255,170,0.5)' : 'rgba(120,255,170,0.22)'; rr(ctx, 140, 496, 120, 72, 10); ctx.fill();
+    ctx.strokeStyle = ch ? '#7dffb0' : 'rgba(90,220,140,0.8)'; ctx.setLineDash(ch ? [] : [6, 4]); ctx.lineWidth = 2; rr(ctx, 140, 496, 120, 72, 10); ctx.stroke(); ctx.setLineDash([]);
+    em('🔌', 200, 524, 30);
+    if (ch) { em('⚡', 160 + Math.sin(clock * 9) * 6, 514, 18); em('⚡', 240 + Math.cos(clock * 7) * 6, 534, 18); }
+    txt(ch ? 'Charging...' : 'Hold 🔌 to recharge', 200, 553, 12, ch ? '#b6ffd2' : 'rgba(255,255,255,0.7)', 'center', 'normal');
+    if (powerOut) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(176, 300, 9, 0, Math.PI * 2); ctx.arc(224, 300, 9, 0, Math.PI * 2); ctx.fill();
+      var bl = Math.floor(clock * 3) % 6;
+      if (bl === 0) { ctx.fillStyle = '#000'; ctx.fillRect(160, 285, 80, 30); }
+    }
+  }
+
+  function drawCams() {
+    var rk = ROOM_KEYS[cam], room = ROOMS[rk], i;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 96, W, 504);
+    var x = 10, y = 104, w = 380, h = 440;
+    ctx.fillStyle = room.bg; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x, y + 290, w, 150);
+    for (i = 0; i < room.props.length; i++) {
+      var pr = room.props[i]; em(pr[0], pr[1], pr[2] + 70, pr[3], 0.9);
+    }
+    // monsters
+    var slot = 0;
+    for (i = 0; i < mon.length; i++) {
+      if (mon[i].on && roomOf(mon[i]) === rk) {
+        var s = SLOTS[slot % SLOTS.length]; slot++;
+        em(mon[i].d.e, s[0], s[1] + 20, 90);
+      }
+    }
+    // camera look
+    ctx.fillStyle = 'rgba(20,70,30,0.28)'; ctx.fillRect(x, y, w, h);
+    for (i = 0; i < 40; i++) { ctx.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.1) + ')'; ctx.fillRect(x, y + Math.random() * h, w, 1 + Math.random() * 2); }
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(x, y + ((clock * 80) % h), w, 18);
+    txt('CAM ' + (cam + 1) + ' - ' + room.n, x + 10, y + 16, 14, '#d6ffd6', 'left');
+    if (Math.floor(clock * 1.5) % 2 === 0) { ctx.fillStyle = '#f33'; ctx.beginPath(); ctx.arc(x + w - 70, y + 16, 5, 0, Math.PI * 2); ctx.fill(); }
+    txt('REC', x + w - 60, y + 16, 12, '#f66', 'left');
+    txt('Hallways and doors are not on camera - use the lights', W / 2, y + h - 12, 11, 'rgba(255,255,255,0.55)', 'center', 'normal');
+  }
+
+  function drawButtons() {
+    var bs = getButtons(), i;
+    ctx.fillStyle = '#0c0f1a'; ctx.fillRect(0, 608, W, 112);
+    for (i = 0; i < bs.length; i++) {
+      var b = bs[i], on = false;
+      if (b.id === 'dl') on = !!door.L; else if (b.id === 'dr') on = !!door.R;
+      else if (b.id === 'll') on = held.L; else if (b.id === 'lr') on = held.R; else if (b.id === 'lc') on = held.C;
+      else if (b.id === 'tab') on = tablet; else if (b.id.indexOf('cam') === 0) on = (parseInt(b.id.substr(3), 10) === cam);
+      if (b.id === 'dock') continue;
+      if (b.id === 'estop') {
+        ctx.globalAlpha = estopUsed ? 0.3 : 1; em('🛑', b.x + 22, b.y + 22, 38); ctx.globalAlpha = 1;
+        if (freeze > 0) txt('FROZEN ' + Math.ceil(freeze), W - 34, 118, 11, '#7fd8ff');
+        continue;
+      }
+      ctx.fillStyle = on ? (b.id === 'dl' || b.id === 'dr' ? '#7a1f26' : '#3f4f8c') : '#252b42';
+      rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.fill();
+      ctx.strokeStyle = on ? '#ffd400' : '#3a4262'; ctx.lineWidth = 2; rr(ctx, b.x, b.y, b.w, b.h, 10); ctx.stroke();
+      if (b.label) { txt(b.label, b.x + b.w / 2, b.y + b.h / 2, 18, '#fff'); continue; }
+      em(b.e, b.x + b.w / 2, b.y + 34, 30, powerOut ? 0.3 : 1);
+      txt(b.cap, b.x + b.w / 2, b.y + 68, 11, '#cfd6f5', 'center', 'normal');
+      if (b.id === 'll' || b.id === 'dl') txt('L', b.x + 8, b.y + 10, 11, '#8890b5', 'left');
+      if (b.id === 'lr' || b.id === 'dr') txt('R', b.x + b.w - 8, b.y + 10, 11, '#8890b5', 'right');
+    }
+  }
+
+  function drawHUD() {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, 96);
+    txt('< Night ' + night, 14, 22, 18, '#fff', 'left');
+    var hr = Math.min(5, Math.floor(t / HOUR));
+    txt('Practice', W / 2, 24, 28, '#9dffb0');
+    txt('🔋 ∞   👋 ' + hellos, W - 14, 22, 17, '#fff', 'right');
+    var u = usage(), k;
+    txt('Usage', 14, 52, 13, '#cfd6f5', 'left', 'normal');
+    for (k = 0; k < 6; k++) {
+      ctx.fillStyle = k < u ? (k < 2 ? '#5be37d' : (k < 4 ? '#ffd400' : '#ff5a5a')) : 'rgba(255,255,255,0.15)';
+      ctx.fillRect(62 + k * 18, 44, 14, 16);
+    }
+    if (t < 100) txt('Hold 💡 to check a doorway. Close the 🚪 if something is there!', W / 2, 596, 11.5, '#ffe9a0', 'center', 'normal');
+  }
+
+  function drawScare() {
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#2a3f8a'); g.addColorStop(1, '#6a4aa8');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    em('✨', 70, 120, 30); em('⭐', 330, 160, 26); em('✨', 300, 500, 24);
+    em(scareM.d.e, W / 2, 290 + Math.sin(clock * 6) * 8, 190);
+    em('👋', W / 2 + 90, 190 + Math.sin(clock * 9) * 8, 56);
+    txt('Hi Patu!', W / 2, 430, 36, '#fff');
+    txt(scareName + ' came to say hello', W / 2, 470, 16, '#e6e0ff', 'center', 'normal');
+    txt('Next time, close the door or shine a light', W / 2, 506, 14, '#ffe9a0', 'center', 'normal');
+  }
+
+  function dim(a) { ctx.fillStyle = 'rgba(0,0,8,' + a + ')'; ctx.fillRect(0, 0, W, H); }
+
+  function drawTitle() {
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#16204a'); g.addColorStop(1, '#2b2060');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    em('🌙', 330, 80, 50); em('✨', 60, 70, 22); em('⭐', 120, 130, 16);
+    robotAt(W / 2, 280, 3.2); crateAt(W / 2, 214, 3.2);
+    em('🐛', W / 2 - 120, 150, 36); em('👻', W / 2 + 120, 170, 36);
+    txt('Patu Night Watch', W / 2, 390, 32, '#fff');
+    txt('Practice Mode', W / 2, 428, 24, '#9dffb0');
+    txt('No jump scares. Unlimited power. Nothing can hurt you.', W / 2, 462, 13, '#d9d0ff', 'center', 'normal');
+    txt('Pick a night to practice', W / 2, 505, 16, '#ffe14a');
+    var i;
+    for (i = 0; i < 5; i++) {
+      ctx.fillStyle = '#3a4a9a'; rr(ctx, 20 + i * 72, 525, 64, 56, 12); ctx.fill();
+      ctx.strokeStyle = '#ffd400'; ctx.lineWidth = 2; rr(ctx, 20 + i * 72, 525, 64, 56, 12); ctx.stroke();
+      txt(String(i + 1), 52 + i * 72, 546, 24, '#fff');
+      txt(['Worm+Ghost', 'Worm+Ghost', 'Bat', 'Dewey', 'All'][i], 52 + i * 72, 570, 9, '#cfd6f5', 'center', 'normal');
+    }
+    txt('Keys: A/D doors, Q/W/E lights, R charge, Space cams, X e-stop', W / 2, 690, 11, 'rgba(255,255,255,0.45)', 'center', 'normal');
+  }
+
+  function drawIntro() {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    txt('Night ' + night, W / 2, 260, 44, '#fff');
+    txt('Practice', W / 2, 320, 26, '#9dffb0');
+    var tips = {
+      1: ['You are Patu, the night robot.', 'Bookworm Benny and the Overdue Ghost', 'creep toward your doors. Hold 💡 to look,', 'close 🚪 to stay safe. Doors cost power!'],
+      2: ['More monsters are awake tonight.', 'Watch your power. Check the cams 📟.'],
+      3: ['Zoomy the Bat is fast. It dashes', 'down either hallway. Be quick on the doors.'],
+      4: ['Count Dewey is coming through the', 'Reading Room. If he appears at the', 'window, hold 🪟 to shine him away.'],
+      5: ['Everyone is awake. Good luck, Patu.']
+    }[night] || [];
+    for (var i = 0; i < tips.length; i++) txt(tips[i], W / 2, 400 + i * 24, 14, '#b8c0e8', 'center', 'normal');
+    txt('Nothing can hurt you here. Take your time!', W / 2, 640, 13, '#9dffb0', 'center', 'normal');
+    if (night === 1) { txt('Tap 🛑 once per night to freeze them for 8 seconds.', W / 2, 520, 13, '#7fd8ff', 'center', 'normal');
+      txt('Hold 🔌 to recharge. It also brings back power,', W / 2, 552, 13, '#9dffb0', 'center', 'normal');
+      txt('but no lights or cams, and monsters creep faster.', W / 2, 572, 13, '#9dffb0', 'center', 'normal'); }
+  }
+
+  function drawDead() {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    em(scareM.d.e, W / 2, 230, 150);
+    txt('Patu was caught by', W / 2, 350, 18, '#ff9a9a', 'center', 'normal');
+    txt(scareName, W / 2, 384, 26, '#fff');
+    txt(powerOut ? 'The power ran out in the dark...' : 'Check the doors and lights more often!', W / 2, 426, 13, '#b8c0e8', 'center', 'normal');
+    if (clock - deadAt > 0.7) { ctx.globalAlpha = 0.6 + 0.4 * Math.sin(clock * 4); txt('Tap to retry Night ' + night, W / 2, 520, 22, '#ffe14a'); ctx.globalAlpha = 1; }
+  }
+
+  function drawWin() {
+    ctx.fillStyle = '#10142a'; ctx.fillRect(0, 0, W, H);
+    var done = night >= LAST_NIGHT;
+    txt('5 AM', W / 2, 220 - Math.min(winT, 1) * 40, 36, 'rgba(255,255,255,' + Math.max(0, 1 - winT) + ')');
+    txt('6 AM', W / 2, 260, 64, '#ffd400');
+    robotAt(W / 2, 400, 2.4); crateAt(W / 2, 352, 2.4);
+    em('☀️', 320, 120, 50); em('📚', 80, 420, 40); em('📚', 330, 430, 40);
+    txt(done ? 'You saved the library!' : 'Night ' + night + ' complete!', W / 2, 500, 28, '#fff');
+    if (done) txt('Patu Night Watch finished 🏆', W / 2, 536, 15, '#b8c0e8', 'center', 'normal');
+    if (winT > 3) { ctx.globalAlpha = 0.6 + 0.4 * Math.sin(clock * 4); txt(done ? 'Tap for the title screen' : 'Tap for Night ' + (night + 1), W / 2, 600, 20, '#ffe14a'); ctx.globalAlpha = 1; }
+  }
+
+  function render() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.setTransform(dpr * sc, 0, 0, dpr * sc, offX * dpr, offY * dpr);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+    if (state === 'title') drawTitle();
+    else if (state === 'intro') drawIntro();
+    else if (state === 'play') {
+      drawOffice();
+      if (tablet) drawCams();
+      drawHUD(); drawButtons();
+      if (freeze > 0) { ctx.fillStyle = 'rgba(80,170,255,0.14)'; ctx.fillRect(0, 96, W, 512); }
+      if (powerOut) txt('POWER OUT', W / 2, 130, 26, '#ff6b6b');
+    }
+    else if (state === 'scare') drawScare();
+    else if (state === 'dead') drawDead();
+    else if (state === 'win') drawWin();
+    ctx.restore();
+  }
+
+  var last = 0;
+  function frame(ts) {
+    var dt = last ? (ts - last) / 1000 : 0.016; last = ts;
+    if (dt > 0.05) dt = 0.05;
+    update(dt); render();
+    window.requestAnimationFrame(frame);
+  }
+  setupNight();
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

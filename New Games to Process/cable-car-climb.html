@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Cable Car Climb 🚡</title>
+<meta name="claude:search" content="Cable Car Climb is an arcade game where you swing a cable car up a mountain, dodging falling rocks and fighting wind gusts. Tap or hold the left or right side of the screen, or use arrow keys. Collect stars and reach the summit through forest, snow and storm stages.">
+<style>
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#123;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Cable Car Climb game"></canvas>
+<script>
+(function(){
+var cv=document.getElementById('c'),x=cv.getContext('2d');
+var W,H,L,PX,PY,state='title',a,av,prog,hearts,stars,rocks,gems,wind,windT,windLeft,rockT,gemT,hurt,t=0,last=0,keys={},touches={},best=0;
+try{best=+localStorage.getItem('cableBest')||0;}catch(e){}
+var stages=[
+ {n:'Pine Forest',sky:['#7ec8f2','#d9f2ff'],m1:'#6f9c8a',m2:'#3d6b4f',rock:1.5,wind:1.4},
+ {n:'Snow Ridge',sky:['#9db8e8','#eef4ff'],m1:'#c3d2e6',m2:'#8195b5',rock:1.15,wind:2.1},
+ {n:'Storm Summit',sky:['#2b2f55','#6a6390'],m1:'#56547a',m2:'#32304d',rock:0.85,wind:2.8}
+];
+function size(){
+ var d=window.devicePixelRatio||1;W=window.innerWidth;H=window.innerHeight;
+ cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);
+ PX=W/2;PY=H*0.3;L=Math.min(H*0.36,W*0.52);
+}
+window.addEventListener('resize',size);size();
+function reset(){a=0;av=0;prog=0;hearts=3;stars=0;rocks=[];gems=[];wind=0;windT=3;windLeft=0;rockT=2;gemT=1.5;hurt=0;keys={};touches={};state='play';}
+function stage(){return stages[Math.min(2,Math.floor(prog*3))];}
+function swingX(r){return PX+Math.sin(r)*L;}
+function input(){
+ var d=0,id;if(keys.l){d-=1;}if(keys.r){d+=1;}
+ for(id in touches){if(touches.hasOwnProperty(id)){d+=touches[id];}}
+ return Math.max(-1,Math.min(1,d));
+}
+function damage(){if(hurt>0){return;}hearts--;hurt=1.5;if(hearts<=0){end('lost');}}
+function end(s){
+ state=s;var sc=score();if(sc>best){best=sc;try{localStorage.setItem('cableBest',best);}catch(e){}}
+}
+function score(){return Math.floor(prog*1000)+stars*50+(state==='won'?hearts*200:0);}
+function update(dt){
+ var s=stage(),i,o,cx,cy,half=Math.min(34,W*0.09);
+ prog+=dt/75;if(prog>=1){prog=1;end('won');return;}
+ windT-=dt;
+ if(windT<=0){
+  if(windLeft>0){windT=0;}
+  else{wind=(Math.random()<0.5?-1:1)*s.wind;windLeft=2;windT=5+Math.random()*3;}
+ }
+ if(windLeft>0){windLeft-=dt;}
+ var push=windLeft>0&&windLeft<1.4?wind:0;
+ av+=(-9*Math.sin(a)+input()*4+push-av*1.5)*dt;a+=av*dt;
+ if(Math.abs(a)>0.85){damage();a=a>0?0.85:-0.85;av=-av*0.3;}
+ rockT-=dt;
+ if(rockT<=0){
+  var aim=Math.random()<0.5?a:(Math.random()-0.5)*0.9;
+  rocks.push({x:swingX(Math.max(-0.5,Math.min(0.5,aim))),y:-30,warn:0.8,r:14+Math.random()*7,v:H*0.45,rot:0});
+  rockT=s.rock+Math.random()*0.5;
+ }
+ gemT-=dt;
+ if(gemT<=0){gems.push({x:swingX((Math.random()-0.5)*1.0),y:-20});gemT=2+Math.random();}
+ cx=swingX(a);cy=PY+Math.cos(a)*L;
+ for(i=rocks.length-1;i>=0;i--){
+  o=rocks[i];
+  if(o.warn>0){o.warn-=dt;continue;}
+  o.y+=o.v*dt;o.rot+=dt*4;
+  if(Math.abs(o.x-cx)<half+o.r*0.6&&o.y+o.r>cy-6&&o.y-o.r<cy+46){rocks.splice(i,1);damage();continue;}
+  if(o.y>H+40){rocks.splice(i,1);}
+ }
+ for(i=gems.length-1;i>=0;i--){
+  o=gems[i];o.y+=H*0.25*dt;
+  if(Math.abs(o.x-cx)<half+14&&o.y>cy-20&&o.y<cy+60){gems.splice(i,1);stars++;continue;}
+  if(o.y>H+30){gems.splice(i,1);}
+ }
+ if(hurt>0){hurt-=dt;}
+}
+function poly(p,c){var i;x.fillStyle=c;x.beginPath();x.moveTo(p[0],p[1]);for(i=2;i<p.length;i+=2){x.lineTo(p[i],p[i+1]);}x.closePath();x.fill();}
+function mountains(c,base,h,w,speed,snow){
+ var off=(prog*speed)%w,i,px;
+ for(i=-1;i<W/w+2;i++){
+  px=i*w-off;
+  poly([px-w*0.2,H,px,base,px+w/2,base-h,px+w,base,px+w*1.2,H],c);
+  if(snow){poly([px+w/2,base-h,px+w*0.65,base-h*0.7,px+w/2,base-h*0.75,px+w*0.35,base-h*0.7],'#fff');}
+ }
+}
+function txt(s,px,py,size,c,al){x.font='bold '+size+'px system-ui,sans-serif';x.textAlign=al||'center';x.lineWidth=4;x.strokeStyle='rgba(0,0,0,.45)';x.strokeText(s,px,py);x.fillStyle=c||'#fff';x.fillText(s,px,py);}
+function car(){
+ var cy=PY+Math.cos(a)*L,cx=swingX(a),w=Math.min(68,W*0.18);
+ x.strokeStyle='#333';x.lineWidth=5;x.beginPath();x.moveTo(PX,PY);x.lineTo(cx,cy);x.stroke();
+ x.fillStyle='#333';x.beginPath();x.arc(PX,PY,9,0,7);x.fill();
+ if(hurt>0&&Math.floor(hurt*10)%2){return;}
+ x.save();x.translate(cx,cy);x.rotate(-a*0.5);
+ x.fillStyle='#d9362f';x.fillRect(-w/2,0,w,46);
+ x.fillStyle='#8f1f1a';x.fillRect(-w/2-4,-6,w+8,9);
+ x.fillStyle='#bfe9ff';x.fillRect(-w/2+6,9,w/2-9,19);x.fillRect(3,9,w/2-9,19);
+ x.fillStyle='#ffd9a8';x.beginPath();x.arc(-w/4,23,5,0,7);x.arc(w/4,23,5,0,7);x.fill();
+ x.restore();
+}
+function draw(){
+ var s=state==='title'?stages[0]:stage(),g=x.createLinearGradient(0,0,0,H),i,o,k,r;
+ g.addColorStop(0,s.sky[0]);g.addColorStop(1,s.sky[1]);x.fillStyle=g;x.fillRect(0,0,W,H);
+ mountains(s.m1,H*0.82,H*0.34,W*0.8,W*4,true);
+ mountains(s.m2,H*0.96,H*0.2,W*0.55,W*9,false);
+ x.strokeStyle='#222';x.lineWidth=3;x.beginPath();x.moveTo(0,PY+PX*0.18);x.lineTo(W,PY-(W-PX)*0.18);x.stroke();
+ car();
+ if(state!=='title'){
+  for(i=0;i<gems.length;i++){txt('⭐',gems[i].x,gems[i].y,26);}
+  for(i=0;i<rocks.length;i++){
+   o=rocks[i];
+   if(o.warn>0){txt('⚠️',o.x,H*0.14,28);continue;}
+   x.save();x.translate(o.x,o.y);x.rotate(o.rot);x.fillStyle='#6b5646';x.beginPath();
+   for(k=0;k<7;k++){r=o.r*(k%2?0.8:1.1);x.lineTo(Math.cos(k*0.9)*r,Math.sin(k*0.9)*r);}
+   x.closePath();x.fill();x.restore();
+  }
+  txt(s.n,W/2,30,18);
+  txt('❤️❤️❤️'.slice(0,Math.max(0,hearts)*2),12,58,20,'#fff','left');
+  txt('⭐ '+stars,W-12,58,20,'#fff','right');
+  x.fillStyle='rgba(0,0,0,.35)';x.fillRect(12,70,W-24,8);x.fillStyle='#ffd54a';x.fillRect(12,70,(W-24)*prog,8);
+  if(state==='play'&&windLeft>0){txt(wind>0?'WIND ➡️➡️':'⬅️⬅️ WIND',W/2,104,20,'#fff6a0');}
+  if(state==='play'){txt('◀ hold',20,H-24,18,'#fff','left');txt('hold ▶',W-20,H-24,18,'#fff','right');}
+ }
+ if(state!=='play'){
+  x.fillStyle='rgba(10,15,30,.6)';x.fillRect(0,0,W,H);
+  var title=state==='title'?'CABLE CAR CLIMB':state==='won'?'SUMMIT! 🏔️':'OH NO! 💥';
+  txt(title,W/2,H*0.34,Math.min(34,W*0.085),'#ffd54a');
+  if(state==='title'){
+   txt('Hold left or right to swing',W/2,H*0.45,17);
+   txt('Dodge rocks, grab stars',W/2,H*0.50,17);
+   txt("Don't swing too far!",W/2,H*0.55,17);
+  }else{
+   txt('Score '+score(),W/2,H*0.45,24);
+   txt('Climbed '+Math.floor(prog*100)+'%',W/2,H*0.51,18);
+  }
+  if(best){txt('Best '+best,W/2,H*0.62,16);}
+  txt(state==='title'?'TAP TO START':'TAP TO PLAY AGAIN',W/2,H*0.72,22);
+ }
+}
+var overAt=0,prev=state;
+function loop(ms){
+ var dt=Math.min(0.033,(ms-last)/1000||0);last=ms;t+=dt;
+ if(state==='play'){update(dt);}
+ if(prev!==state){if(state==='won'||state==='lost'){overAt=t;}prev=state;}
+ draw();requestAnimationFrame(loop);
+}
+function go(){if(state==='title'||(state!=='play'&&t-overAt>0.8)){reset();return true;}return false;}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();if(go()){return;}touches[e.pointerId]=e.clientX<W/2?-1:1;});
+function up(e){delete touches[e.pointerId];}
+window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+window.addEventListener('blur',function(){keys={};touches={};});
+function key(e,v){
+ if(e.key==='ArrowLeft'||e.key==='a'){keys.l=v;e.preventDefault();}
+ if(e.key==='ArrowRight'||e.key==='d'){keys.r=v;e.preventDefault();}
+ if(v&&(e.key===' '||e.key==='Enter')){go();e.preventDefault();}
+}
+window.addEventListener('keydown',function(e){key(e,true);});
+window.addEventListener('keyup',function(e){key(e,false);});
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

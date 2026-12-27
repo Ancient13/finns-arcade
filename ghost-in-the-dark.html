@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ghost in the Dark</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#000;color:#eee;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;position:fixed;inset:0}
+#hud{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;font-size:20px;pointer-events:none}
+#bat{width:110px;height:14px;border:2px solid #aaa;border-radius:4px}
+#fill{height:100%;background:#ffd84d}
+#msg{position:fixed;top:44px;width:100%;text-align:center;font-size:15px;color:#ffb3b3;pointer-events:none}
+#torch{position:fixed;right:18px;bottom:28px;width:84px;height:84px;border-radius:50%;border:3px solid #ffd84d;background:#222a;font-size:38px}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000e;text-align:center;padding:24px}
+.big{font-size:90px}h1{color:#ff4d4d;font-size:32px}p{max-width:320px;line-height:1.5}
+.screen button{font-size:22px;padding:12px 34px;border-radius:30px;border:0;background:#c62828;color:#fff}
+.hide{display:none}
+</style></head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<canvas id="c"></canvas>
+<div id="hud"><span id="keys"></span><div id="bat"><div id="fill"></div></div></div>
+<div id="msg"></div>
+<button id="torch" aria-label="Torch">🔦</button>
+<div class="screen" id="screen"><div class="big" id="icon">👻</div><h1 id="title">Ghost in the Dark</h1>
+<p id="text">Find 3 🗝️ and escape through the 🚪.<br><br>Drag to walk. Shine your 🔦 on the ghost to freeze it. Hold the light on it to chase it away.<br><br>Grab 🔋 before your torch dies.</p>
+<button id="go">Start</button></div>
+<script>
+const W=17,H=23,T=48,$=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d'),dk=document.createElement('canvas'),d=dk.getContext('2d');
+let vw,vh,map,me,gh,items,keys,bat,on,playing=false,last,beat=0,msgT=0,joy=null,held={},ac;
+function size(){const r=devicePixelRatio||1;vw=innerWidth;vh=innerHeight;for(const c of[cv,dk]){c.width=vw*r;c.height=vh*r;c.style.width=vw+'px';c.style.height=vh+'px';c.getContext('2d').setTransform(r,0,0,r,0,0)}}
+addEventListener('resize',size);size();
+const rnd=n=>Math.random()*n|0,wall=(i,j)=>i<0||j<0||i>=W||j>=H||map[j][i];
+function maze(){map=[...Array(H)].map(()=>Array(W).fill(1));const s=[[1,1]];map[1][1]=0;
+while(s.length){const[i,j]=s[s.length-1];const n=[[2,0],[-2,0],[0,2],[0,-2]].filter(([a,b])=>i+a>0&&i+a<W&&j+b>0&&j+b<H&&map[j+b][i+a]);
+if(!n.length){s.pop();continue}const[a,b]=n[rnd(n.length)];map[j+b/2][i+a/2]=0;map[j+b][i+a]=0;s.push([i+a,j+b])}
+for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++)if(map[j][i]&&(i+j)%2&&Math.random()<.18)map[j][i]=0}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function spot(min){let p,n=0;do{p={x:1+2*rnd((W-1)/2)+.5,y:1+2*rnd((H-1)/2)+.5};n++}while(n<300&&(dist(p,me)<min||(items||[]).some(o=>dist(o,p)<2)));return p}
+function start(){maze();me={x:1.5,y:1.5,a:map[1][2]?Math.PI/2:0};items=[];for(const e of['🗝️','🗝️','🗝️','🚪','🔋','🔋','🔋','🔋']){items.push({...spot(e==='🚪'?14:7),e})}
+gh={...spot(12),lit:0,path:null};keys=0;bat=100;on=true;playing=true;held={};joy=null;say('Something is in here with you…');$('screen').classList.add('hide');hud();last=performance.now();requestAnimationFrame(loop)}
+function say(t){$('msg').textContent=t;msgT=3}
+function hud(){$('keys').textContent='🗝️ '+keys+'/3';$('fill').style.width=bat+'%';$('torch').style.background=on&&bat>0?'#ffd84d88':'#222a'}
+function tone(f,dur,type='sine',vol=.2,to){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur)}
+function free(px,py){const r=.28;return![[px-r,py-r],[px+r,py-r],[px-r,py+r],[px+r,py+r]].some(([a,b])=>wall(a|0,b|0))}
+function sees(a,b){const n=Math.ceil(dist(a,b)*10);for(let k=1;k<n;k++){if(wall(a.x+(b.x-a.x)*k/n|0,a.y+(b.y-a.y)*k/n|0))return false}return true}
+function next(){const s=[gh.x|0,gh.y|0],g=[me.x|0,me.y|0],q=[g],from={[g]:g};
+for(let h=0;h<q.length;h++){const[i,j]=q[h];if(i===s[0]&&j===s[1])break;for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const n=[i+a,j+b];if(!wall(...n)&&!from[n]){from[n]=[i,j];q.push(n)}}}
+return from[s]||s}
+function loop(now){if(!playing)return;const dt=Math.min((now-last)/1000,.05);last=now;
+let mx=(held.ArrowRight||held.d?1:0)-(held.ArrowLeft||held.a?1:0),my=(held.ArrowDown||held.s?1:0)-(held.ArrowUp||held.w?1:0);
+if(joy){mx=(joy.x-joy.sx)/45;my=(joy.y-joy.sy)/45}
+const m=Math.hypot(mx,my);
+if(m>.15){me.a=Math.atan2(my,mx);if(m>.4){const k=Math.min(m,1)*2.7*dt/m;
+if(free(me.x+mx*k,me.y))me.x+=mx*k;else if(Math.abs(mx)>Math.abs(my))me.y+=Math.sign((me.y|0)+.5-me.y)*dt*2;
+if(free(me.x,me.y+my*k))me.y+=my*k;else if(Math.abs(my)>Math.abs(mx))me.x+=Math.sign((me.x|0)+.5-me.x)*dt*2}}
+if(on&&bat>0){bat=Math.max(0,bat-dt*1.6);if(!bat)say('Your torch died!')}
+const lamp=on&&bat>0,D=dist(me,gh);
+let da=Math.atan2(gh.y-me.y,gh.x-me.x)-me.a;da=Math.atan2(Math.sin(da),Math.cos(da));
+const lit=lamp&&D<4.6&&Math.abs(da)<.55&&sees(me,gh);
+if(lit){gh.lit+=dt;bat=Math.max(0,bat-dt*4);if(gh.lit>1.6){tone(900,.6,'sawtooth',.15,90);gh={...spot(11),lit:0};say('It vanished… for now.')}}
+else{gh.lit=Math.max(0,gh.lit-dt);const c=next(),t=(gh.x|0)===(me.x|0)&&(gh.y|0)===(me.y|0)?me:{x:c[0]+.5,y:c[1]+.5},l=dist(gh,t),v=(1.25+keys*.3)*dt;if(l>.001){const k=Math.min(1,v/l);gh.x+=(t.x-gh.x)*k;gh.y+=(t.y-gh.y)*k}}
+beat-=dt;if(beat<=0&&D<8){tone(70,.14,'sine',.5);setTimeout(()=>tone(55,.16,'sine',.35),130);beat=.3+D*.12}
+for(const o of[...items]){if(dist(o,me)>.6)continue;
+if(o.e==='🚪'){if(keys===3)return end(true);if(msgT<=0)say('Locked. You need all 3 keys.');continue}
+items.splice(items.indexOf(o),1);if(o.e==='🔋'){bat=Math.min(100,bat+40);tone(400,.2,'square',.1,800)}else{keys++;tone(880,.4,'triangle',.25,1320);say(keys===3?'All keys! Find the 🚪':'The ghost is getting faster…')}}
+if(dist(me,gh)<.55)return end(false);
+msgT-=dt;if(msgT<=0)$('msg').textContent='';
+hud();draw(lamp,lit);requestAnimationFrame(loop)}
+function emoji(e,px,py,s){x.font=s+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(e,px,py)}
+function draw(lamp,lit){const ox=vw/2-me.x*T,oy=vh/2-me.y*T;x.fillStyle='#000';x.fillRect(0,0,vw,vh);
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){const px=ox+i*T,py=oy+j*T;if(px>vw||py>vh||px<-T||py<-T)continue;x.fillStyle=map[j][i]?'#6d4475':(i+j)%2?'#54473a':'#5f5142';x.fillRect(px,py,T+1,T+1);if(map[j][i]){x.fillStyle='#9563a0';x.fillRect(px+3,py+3,T-6,8)}}
+for(const o of items)emoji(o.e,ox+o.x*T,oy+o.y*T,30);
+d.globalCompositeOperation='source-over';d.clearRect(0,0,vw,vh);d.fillStyle='rgba(0,0,0,.98)';d.fillRect(0,0,vw,vh);d.globalCompositeOperation='destination-out';
+const cx=vw/2,cy=vh/2;let g=d.createRadialGradient(cx,cy,0,cx,cy,T*1.4);g.addColorStop(0,'rgba(0,0,0,.95)');g.addColorStop(1,'rgba(0,0,0,0)');d.fillStyle=g;d.beginPath();d.arc(cx,cy,T*1.4,0,7);d.fill();
+if(lamp&&!(bat<15&&Math.random()<.15)){g=d.createRadialGradient(cx,cy,0,cx,cy,T*5);g.addColorStop(0,'#000');g.addColorStop(.65,'rgba(0,0,0,.85)');g.addColorStop(1,'rgba(0,0,0,0)');d.fillStyle=g;d.beginPath();d.moveTo(cx,cy);
+for(let k=0;k<=60;k++){const a=me.a-.55+k*1.1/60;let r=0;while(r<5&&!wall(me.x+Math.cos(a)*r|0,me.y+Math.sin(a)*r|0))r+=.06;r+=.25;d.lineTo(cx+Math.cos(a)*r*T,cy+Math.sin(a)*r*T)}d.fill()}
+x.drawImage(dk,0,0,vw,vh);
+const gx=ox+gh.x*T,gy=oy+gh.y*T;x.globalAlpha=lit?1:Math.max(0,.5-dist(me,gh)*.12);emoji('👻',gx+(lit?Math.random()*6-3:0),gy,40);x.globalAlpha=1;
+emoji('🧒',cx,cy,32);
+if(joy){x.strokeStyle='#fff5';x.lineWidth=2;x.beginPath();x.arc(joy.sx,joy.sy,45,0,7);x.stroke()}}
+function end(win){playing=false;joy=null;if(win){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.35,'triangle',.2),i*140))}else{tone(1200,.9,'sawtooth',.4,100);tone(180,.9,'square',.3,40)}
+$('icon').textContent=win?'🌅':'👻';$('title').textContent=win?'You escaped!':'BOO! It got you.';$('text').textContent=win?'You made it out before the ghost caught you.':'You found '+keys+' of 3 keys.';$('go').textContent='Play again';
+$('screen').classList.remove('hide');$('go').disabled=true;setTimeout(()=>$('go').disabled=false,800)}
+$('go').onclick=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}start()};
+function toggle(){if(!playing)return;on=!on;tone(on?600:300,.05,'square',.1);hud()}
+$('torch').addEventListener('pointerdown',e=>{e.preventDefault();toggle()});
+cv.addEventListener('pointerdown',e=>{if(!joy)joy={id:e.pointerId,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(joy&&e.pointerId===joy.id){joy.x=e.clientX;joy.y=e.clientY}});
+for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(joy&&e.pointerId===joy.id)joy=null});
+addEventListener('keydown',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();if(k===' '){e.preventDefault();if(!e.repeat)toggle()}else held[k]=true});
+addEventListener('keyup',e=>{held[e.key.length>1?e.key:e.key.toLowerCase()]=false});
+</script></body></html>

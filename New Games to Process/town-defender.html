@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Town Defender</title>
+<meta name="claude:search" content="Town Defender is a tap-to-play emoji arcade game. Monsters, UFOs, meteors and a dragon boss attack six emoji buildings (castle, temple, hotel, bank, hospital, radar dish); you tap to blast them and spend coins to upgrade each building's special power. Colourful sky that changes from day to night, similar to a tower defence or Missile Command style game.">
+<style>
+html,body{margin:0;height:100%;background:#0b1a2e;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  var EMO = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+  var TXT = "system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+  var cv = document.getElementById('c');
+  var ctx = cv.getContext('2d');
+  var W = 0, H = 0, S = 56, U = 1, GY = 0;
+
+  var DEFS = [
+    { e: '🏰', n: 'Castle', d: 'shoots arrows', cost: 40 },
+    { e: '🛕', n: 'Temple', d: 'calls lightning', cost: 60 },
+    { e: '🏨', n: 'Hotel', d: 'shields the town', cost: 50 },
+    { e: '🏦', n: 'Bank', d: 'earns coins', cost: 40 },
+    { e: '🏥', n: 'Hospital', d: 'heals buildings', cost: 40 },
+    { e: '📡', n: 'Radar', d: 'slows monsters', cost: 50 }
+  ];
+  var ED = {
+    imp:    { e: '👾', hp: 1,  sp: 46,  dmg: 8,  coin: 2,  sz: 34 },
+    meteor: { e: '☄️', hp: 1,  sp: 105, dmg: 14, coin: 1,  sz: 34 },
+    ufo:    { e: '🛸', hp: 2,  sp: 56,  dmg: 12, coin: 4,  sz: 40 },
+    ogre:   { e: '👹', hp: 6,  sp: 26,  dmg: 25, coin: 9,  sz: 50 },
+    boss:   { e: '🐉', hp: 30, sp: 15,  dmg: 60, coin: 60, sz: 92 }
+  };
+  var PAL = [
+    ['#4aa8f5', '#d4f0ff', '☀️'],
+    ['#f0764a', '#ffd9a0', '☀️'],
+    ['#2b2d6e', '#8a62a8', '🌙'],
+    ['#060a1d', '#1c2a5a', '🌙']
+  ];
+
+  var state = 'menu', blds = [], enemies = [], shots = [], parts = [], floats = [], queue = [];
+  var coins = 0, score = 0, wave = 0, plv = 1, spawnT = 0, resting = true, restT = 1;
+  var banner = 0, bannerText = '', shake = 0, cd = 0, clock = 0, overT = 0, best = 0;
+  var stars = [], clouds = [];
+  var i;
+
+  try { best = parseInt(localStorage.getItem('towndef_best') || '0', 10) || 0; } catch (e) {}
+  for (i = 0; i < 40; i++) stars.push({ x: Math.random(), y: Math.random() * 0.6, s: Math.random() * 1.6 + 0.6 });
+  for (i = 0; i < 4; i++) clouds.push({ x: Math.random(), y: 0.12 + Math.random() * 0.3, s: 0.8 + Math.random() * 0.8, v: 6 + Math.random() * 8 });
+
+  function resize() {
+    var d = window.devicePixelRatio || 1;
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    S = Math.max(34, Math.min(W / 6.4, 66));
+    U = Math.max(0.75, Math.min(1.25, W / 420));
+    GY = H - 58;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function bx(k) { return W * (k + 0.5) / 6; }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+
+  function reset() {
+    blds = [];
+    for (var k = 0; k < 6; k++) blds.push({ t: k, hp: 100, mx: 100, lv: 1, alive: true, sh: 0, tm: 0, fl: 0, acc: 0 });
+    enemies = []; shots = []; parts = []; floats = []; queue = [];
+    coins = 60; score = 0; wave = 0; plv = 1; spawnT = 0; resting = true; restT = 1;
+    banner = 0; shake = 0; cd = 0; state = 'play'; overT = 0;
+  }
+
+  function aliveIdx() {
+    var a = [];
+    for (var k = 0; k < blds.length; k++) if (blds[k].alive) a.push(k);
+    return a;
+  }
+  function pickTarget() {
+    var a = aliveIdx();
+    if (!a.length) return -1;
+    return a[(Math.random() * a.length) | 0];
+  }
+
+  function startWave() {
+    wave++;
+    var n = 5 + wave * 3, k, r;
+    queue = [];
+    for (k = 0; k < n; k++) {
+      r = Math.random();
+      if (wave >= 4 && r < 0.12) queue.push('ogre');
+      else if (wave >= 3 && r < 0.35) queue.push('ufo');
+      else if (wave >= 2 && r < 0.6) queue.push('meteor');
+      else queue.push('imp');
+    }
+    var boss = (wave % 5 === 0);
+    if (boss) queue.splice(Math.floor(n / 2), 0, 'boss');
+    bannerText = '🌊 Wave ' + wave + (boss ? '  ⚠️ BOSS!' : '');
+    banner = 2.4;
+    spawnT = 1;
+  }
+
+  function spawn(type) {
+    var d = ED[type], tg = pickTarget();
+    if (tg < 0) return;
+    var hp = d.hp;
+    if (type === 'boss') hp = 30 + 8 * Math.floor(wave / 5);
+    if (type === 'imp' && wave >= 8) hp = 2;
+    if (type === 'ufo' && wave >= 10) hp = 3;
+    enemies.push({
+      ty: type, ch: d.e, x: rnd(30, W - 30), y: -30 * U, hp: hp, mh: hp,
+      sp: d.sp * (1 + wave * 0.03), dmg: d.dmg, coin: d.coin, sz: d.sz, tg: tg, age: Math.random() * 6, fl: 0, dead: false
+    });
+  }
+
+  function burst(x, y, chs, n, sp) {
+    for (var k = 0; k < n; k++) {
+      var a = Math.random() * 6.283, v = sp * (0.4 + Math.random() * 0.6), l = 0.5 + Math.random() * 0.5;
+      parts.push({ k: 'e', ch: chs[(Math.random() * chs.length) | 0], x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, g: 140, life: l, max: l, size: (14 + Math.random() * 12) * U });
+    }
+  }
+  function flo(x, y, text, col) { floats.push({ x: x, y: y, text: text, col: col || '#fff', life: 1.1 }); }
+
+  function hurt(e, dmg) {
+    if (e.dead) return;
+    e.hp -= dmg; e.fl = 1;
+    if (e.hp <= 0) {
+      e.dead = true;
+      coins += e.coin; score += e.coin * 10;
+      var big = e.ty === 'boss';
+      burst(e.x, e.y, big ? ['💥', '✨', '⭐', '🔥'] : ['✨', '⭐'], big ? 26 : 7, big ? 260 : 130);
+      flo(e.x, e.y - 10, '+' + e.coin + '🪙', '#ffe27a');
+      if (big) { shake = 18; banner = 2; bannerText = '🐉 Boss defeated!'; }
+    }
+  }
+
+  function nearest(x, y) {
+    var best2 = null, bd = 1e9;
+    for (var k = 0; k < enemies.length; k++) {
+      var e = enemies[k];
+      if (e.dead || e.y < 0) continue;
+      var dx = e.x - x, dy = e.y - y, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best2 = e; }
+    }
+    return best2;
+  }
+
+  function strike(n, dmg) {
+    for (var k = 0; k < n && enemies.length; k++) {
+      var e = enemies[(Math.random() * enemies.length) | 0];
+      if (e.dead) continue;
+      parts.push({ k: 'bolt', x: e.x, y: e.y, life: 0.35, max: 0.35 });
+      parts.push({ k: 'e', ch: '⚡', x: e.x, y: e.y, vx: 0, vy: -20, g: 0, life: 0.4, max: 0.4, size: 42 * U });
+      hurt(e, dmg);
+    }
+  }
+
+  function hitBuilding(b, e) {
+    var dmg = e.dmg, x = bx(b.t);
+    if (b.sh > 0) { var ab = Math.min(b.sh, dmg); b.sh -= ab; dmg -= ab; }
+    b.hp -= dmg; b.fl = 0.3;
+    shake = Math.max(shake, e.ty === 'boss' ? 14 : 5);
+    burst(x, GY - S * 0.5, ['💥', '🔥'], e.ty === 'boss' ? 10 : 3, 120);
+    if (b.hp <= 0) {
+      b.hp = 0; b.alive = false; b.sh = 0;
+      burst(x, GY - S * 0.5, ['💥', '🔥', '💨'], 12, 180);
+      flo(x, GY - S, '💥 Destroyed!', '#ff8a8a');
+      shake = 16;
+      if (!aliveIdx().length) gameOver();
+    }
+  }
+
+  function gameOver() {
+    state = 'over'; overT = 0;
+    if (score > best) { best = score; try { localStorage.setItem('towndef_best', String(best)); } catch (e) {} }
+  }
+
+  function updB(b, dt) {
+    if (!b.alive) return;
+    b.fl = Math.max(0, b.fl - dt);
+    b.tm += dt;
+    var x = bx(b.t), k, tg;
+    if (b.t === 0) {
+      if (b.tm >= Math.max(0.35, 1.6 - 0.25 * b.lv)) {
+        tg = nearest(x, GY - S);
+        if (tg) { b.tm = 0; shots.push({ x: x, y: GY - S, tg: tg, dmg: 1 + Math.floor(b.lv / 3) }); }
+      }
+    } else if (b.t === 1) {
+      if (b.tm >= Math.max(4, 11 - 1.4 * b.lv) && enemies.length) {
+        b.tm = 0; strike(1 + b.lv, 2 + Math.floor(b.lv / 2));
+      }
+    } else if (b.t === 2) {
+      if (b.tm >= Math.max(6, 13 - 1.4 * b.lv)) {
+        b.tm = 0;
+        var w = -1, wr = 2;
+        for (k = 0; k < blds.length; k++) {
+          if (blds[k].alive && blds[k].hp / blds[k].mx + blds[k].sh / 200 < wr) { wr = blds[k].hp / blds[k].mx + blds[k].sh / 200; w = k; }
+        }
+        if (w >= 0) {
+          blds[w].sh = Math.min(60, blds[w].sh + 25 + 10 * b.lv);
+          flo(bx(w), GY - S - 10, '🛡️', '#9fd8ff');
+          parts.push({ k: 'ring', x: bx(w), y: GY - S * 0.5, life: 0.8, max: 0.8, grow: S, col: '120,200,255' });
+        }
+      }
+    } else if (b.t === 3) {
+      var inc = 0.8 * b.lv * dt;
+      coins += inc; b.acc += inc;
+      if (b.tm >= 3) { flo(x, GY - S - 10, '+' + Math.round(b.acc) + '🪙', '#ffe27a'); b.acc = 0; b.tm = 0; }
+    } else if (b.t === 4) {
+      var hurtAny = false;
+      for (k = 0; k < blds.length; k++) {
+        var bb = blds[k];
+        if (bb.alive && bb.hp < bb.mx) { bb.hp = Math.min(bb.mx, bb.hp + 1.6 * b.lv * dt); hurtAny = true; }
+      }
+      if (b.tm >= 1.5) {
+        b.tm = 0;
+        if (hurtAny) for (k = 0; k < blds.length; k++) if (blds[k].alive && blds[k].hp < blds[k].mx) flo(bx(k) + rnd(-10, 10), GY - S - 8, '➕', '#7dff9a');
+      }
+    } else if (b.t === 5) {
+      if (b.tm >= 2) { b.tm = 0; parts.push({ k: 'ring', x: x, y: GY - S * 0.5, life: 2, max: 2, grow: S * 3.6, col: '120,200,255' }); }
+    }
+  }
+
+  function update(dt) {
+    var k, e, b;
+    clock += dt;
+    cd = Math.max(0, cd - dt);
+    shake = Math.max(0, shake - dt * 30);
+    banner = Math.max(0, banner - dt);
+    for (k = 0; k < clouds.length; k++) { clouds[k].x += clouds[k].v * dt / W; if (clouds[k].x > 1.1) clouds[k].x = -0.15; }
+
+    if (state === 'over') overT += dt;
+    if (state !== 'play') { stepFx(dt); return; }
+
+    // wave flow
+    if (!resting && queue.length === 0 && enemies.length === 0) {
+      resting = true; restT = wave > 0 ? 3 : 1;
+      if (wave > 0) {
+        var bonus = 10 + wave * 4; coins += bonus;
+        banner = 2.2; bannerText = '✅ Wave clear! +' + bonus + '🪙';
+      }
+    }
+    if (resting) {
+      restT -= dt;
+      if (restT <= 0) { resting = false; startWave(); }
+    }
+    if (queue.length) {
+      spawnT -= dt;
+      if (spawnT <= 0) { spawn(queue.shift()); spawnT = Math.max(0.3, 1.3 - wave * 0.06) * rnd(0.7, 1.3); }
+    }
+
+    for (k = 0; k < blds.length; k++) updB(blds[k], dt);
+
+    var slow = 1;
+    if (blds[5].alive) slow = Math.max(0.4, 1 - 0.12 * blds[5].lv);
+
+    for (k = enemies.length - 1; k >= 0; k--) {
+      e = enemies[k];
+      if (e.dead) continue;
+      if (!blds[e.tg].alive) { var t = pickTarget(); if (t < 0) continue; e.tg = t; }
+      b = blds[e.tg];
+      var tx = bx(e.tg), ty = GY - S * 0.5;
+      var dx = tx - e.x, dy = ty - e.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      var sp = e.sp * slow * U;
+      e.x += dx / d * sp * dt; e.y += dy / d * sp * dt;
+      if (e.ty === 'ufo') e.x += Math.cos(e.age * 3) * 35 * dt * U;
+      e.age += dt;
+      if (e.fl > 0) e.fl = Math.max(0, e.fl - dt * 5);
+      if (d < S * 0.45) { hitBuilding(b, e); e.dead = true; }
+      if (state !== 'play') return;
+    }
+
+    for (k = shots.length - 1; k >= 0; k--) {
+      var s = shots[k];
+      if (!s.tg || s.tg.dead) { s.tg = nearest(s.x, s.y); if (!s.tg) { shots.splice(k, 1); continue; } }
+      var sx = s.tg.x - s.x, sy = s.tg.y - s.y, sd = Math.sqrt(sx * sx + sy * sy) || 1;
+      var step = 480 * dt;
+      if (sd <= step + 10) { hurt(s.tg, s.dmg); shots.splice(k, 1); }
+      else { s.x += sx / sd * step; s.y += sy / sd * step; }
+    }
+
+    stepFx(dt);
+    enemies = enemies.filter(function (q) { return !q.dead; });
+  }
+
+  function stepFx(dt) {
+    var k, p;
+    for (k = parts.length - 1; k >= 0; k--) {
+      p = parts[k]; p.life -= dt;
+      if (p.life <= 0) { parts.splice(k, 1); continue; }
+      if (p.k === 'e') { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; }
+    }
+    for (k = floats.length - 1; k >= 0; k--) {
+      floats[k].life -= dt; floats[k].y -= 28 * dt;
+      if (floats[k].life <= 0) floats.splice(k, 1);
+    }
+  }
+
+  // ---------- input ----------
+  function powerRect() { return { x: W - 138, y: 46, w: 130, h: 32 }; }
+  function powerCost() { return 30 * plv; }
+
+  function blast(x, y) {
+    if (cd > 0) return;
+    cd = 0.08;
+    var r = 36 + 8 * plv, dmg = 1 + Math.floor((plv - 1) / 2);
+    parts.push({ k: 'e', ch: '💥', x: x, y: y, vx: 0, vy: 0, g: 0, life: 0.3, max: 0.3, size: r * 1.5 });
+    for (var k = 0; k < enemies.length; k++) {
+      var e = enemies[k];
+      if (e.dead) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < r + e.sz * U * 0.4) hurt(e, dmg);
+    }
+  }
+
+  function upPower() {
+    var r = powerRect();
+    if (plv >= 8) { flo(r.x + r.w / 2, r.y + 50, 'MAX', '#ffe27a'); return; }
+    var c = powerCost();
+    if (coins >= c) { coins -= c; plv++; flo(r.x + r.w / 2, r.y + 50, '💥 Power ' + plv + '!', '#ffe27a'); }
+    else flo(r.x + r.w / 2, r.y + 50, 'Need ' + c + '🪙', '#ff9a9a');
+  }
+
+  function rebuildCost(b) { return 30 + 6 * b.lv; }
+  function upgradeCost(b) { return DEFS[b.t].cost * b.lv; }
+
+  function tapB(k) {
+    var b = blds[k], x = bx(k), c;
+    if (!b.alive) {
+      c = rebuildCost(b);
+      if (coins >= c) {
+        coins -= c; b.alive = true; b.hp = b.mx * 0.5; b.sh = 0; b.tm = 0;
+        flo(x, GY - S, '🔧 Rebuilt!', '#9dff9d');
+        burst(x, GY - S * 0.5, ['✨', '🔧'], 8, 110);
+      } else flo(x, GY - S, 'Need ' + c + '🪙', '#ff9a9a');
+      return;
+    }
+    if (b.lv >= 5) { flo(x, GY - S, 'MAX level', '#ffe27a'); return; }
+    c = upgradeCost(b);
+    if (coins >= c) {
+      coins -= c; b.lv++; b.mx = 100 + 35 * (b.lv - 1); b.hp = b.mx;
+      flo(x, GY - S - 10, '⬆ Level ' + b.lv + '!', '#9dff9d');
+      burst(x, GY - S * 0.5, ['✨', '⭐'], 9, 120);
+    } else flo(x, GY - S - 10, 'Need ' + c + '🪙', '#ff9a9a');
+  }
+
+  cv.addEventListener('pointerdown', function (ev) {
+    ev.preventDefault();
+    var r = cv.getBoundingClientRect();
+    var x = (ev.clientX - r.left) * (W / r.width), y = (ev.clientY - r.top) * (H / r.height);
+    if (state === 'menu') { reset(); return; }
+    if (state === 'over') { if (overT > 0.7) reset(); return; }
+    var pr = powerRect();
+    if (x >= pr.x && x <= pr.x + pr.w && y >= pr.y && y <= pr.y + pr.h) { upPower(); return; }
+    if (y > GY - 2) {
+      var k = Math.floor(x / (W / 6));
+      if (k < 0) k = 0; if (k > 5) k = 5;
+      tapB(k); return;
+    }
+    blast(x, y);
+  });
+
+  // ---------- drawing ----------
+  function emo(ch, x, y, size, alpha) {
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    ctx.font = size + 'px ' + EMO;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(ch, x, y);
+    ctx.globalAlpha = 1;
+  }
+  function txt(s, x, y, size, col, align, bold) {
+    ctx.font = (bold ? 'bold ' : '') + size + 'px ' + TXT;
+    ctx.fillStyle = col; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s, x, y);
+  }
+  function rr(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function drawSky() {
+    var pi = state === 'menu' ? 0 : Math.max(0, (wave - 1)) % 4;
+    var p = PAL[pi];
+    var g = ctx.createLinearGradient(0, 0, 0, GY);
+    g.addColorStop(0, p[0]); g.addColorStop(1, p[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    var k;
+    if (pi >= 2) {
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      for (k = 0; k < stars.length; k++) ctx.fillRect(stars[k].x * W, stars[k].y * GY, stars[k].s, stars[k].s);
+    }
+    emo(p[2], W * 0.82, GY * 0.16, 46 * U);
+    for (k = 0; k < clouds.length; k++) emo('☁️', clouds[k].x * W, clouds[k].y * GY, 54 * clouds[k].s * U, pi >= 2 ? 0.35 : 0.9);
+    ctx.fillStyle = '#3f9b3f'; ctx.fillRect(0, GY - 2, W, H - GY + 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(0, GY + 2, W, H - GY);
+  }
+
+  function drawBuildings() {
+    var k, b, x, sz = S;
+    for (k = 0; k < 6; k++) {
+      b = blds[k]; x = bx(k);
+      var ox = b.fl > 0 ? rnd(-3, 3) : 0;
+      if (b.alive) {
+        emo(DEFS[k].e, x + ox, GY - sz * 0.5, sz);
+        if (b.hp < b.mx * 0.4) emo('💨', x, GY - sz * 0.95, sz * 0.4, 0.8);
+        var bw = sz * 0.9, bxl = x - bw / 2, by = GY - sz - 9;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(bxl - 1, by - 1, bw + 2, 7);
+        var fr = b.hp / b.mx;
+        ctx.fillStyle = fr > 0.5 ? '#4cd964' : (fr > 0.25 ? '#ffcc00' : '#ff3b30');
+        ctx.fillRect(bxl, by, bw * fr, 5);
+        if (b.sh > 0) { ctx.fillStyle = '#6ec6ff'; ctx.fillRect(bxl, by - 4, Math.min(1, b.sh / 60) * bw, 3); }
+      } else {
+        emo('🏚️', x, GY - sz * 0.45, sz * 0.9, 0.85);
+      }
+      // label
+      var lw = W / 6 - 6, can, line1, line2;
+      if (b.alive) {
+        line1 = 'Lv ' + b.lv;
+        can = b.lv < 5 && coins >= upgradeCost(b);
+        line2 = b.lv < 5 ? '⬆' + upgradeCost(b) + '🪙' : 'MAX';
+      } else {
+        line1 = 'Ruins';
+        can = coins >= rebuildCost(b);
+        line2 = '🔧' + rebuildCost(b) + '🪙';
+      }
+      var pulse = can ? 0.22 + 0.12 * Math.sin(clock * 6) : 0.08;
+      ctx.fillStyle = 'rgba(255,255,255,' + pulse + ')';
+      rr(x - lw / 2, GY + 6, lw, 46, 8); ctx.fill();
+      var fs = Math.max(10, Math.min(13, W / 30));
+      txt(line1, x, GY + 18, fs, '#fff', 'center', true);
+      txt(line2, x, GY + 37, fs, can ? '#a8ffb0' : '#d6d6d6', 'center', can);
+    }
+    // radar slow aura is drawn via ring particles
+  }
+
+  function drawEnemies() {
+    for (var k = 0; k < enemies.length; k++) {
+      var e = enemies[k], sz = e.sz * U * (1 + e.fl * 0.3);
+      emo(e.ch, e.x, e.y, sz, e.fl > 0.5 ? 0.6 : 1);
+      if (e.mh > 1) {
+        var w = e.sz * U, y = e.y - sz * 0.62;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(e.x - w / 2 - 1, y - 1, w + 2, 6);
+        ctx.fillStyle = '#ff5a5a'; ctx.fillRect(e.x - w / 2, y, w * Math.max(0, e.hp / e.mh), 4);
+      }
+    }
+  }
+
+  function drawFx() {
+    var k, p, a;
+    for (k = 0; k < shots.length; k++) emo('🔸', shots[k].x, shots[k].y, 18 * U);
+    for (k = 0; k < parts.length; k++) {
+      p = parts[k]; a = Math.max(0, p.life / p.max);
+      if (p.k === 'e') emo(p.ch, p.x, p.y, p.size, Math.min(1, a * 1.6));
+      else if (p.k === 'ring') {
+        var r = p.grow * (1 - a) + 4;
+        ctx.strokeStyle = 'rgba(' + p.col + ',' + (0.55 * a) + ')'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.283); ctx.stroke();
+      } else if (p.k === 'bolt') {
+        ctx.strokeStyle = 'rgba(255,240,120,' + a + ')'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(p.x + 14, 0);
+        var yy, steps = 6;
+        for (yy = 1; yy <= steps; yy++) ctx.lineTo(p.x + (yy === steps ? 0 : ((yy % 2) ? -12 : 12)), p.y * yy / steps);
+        ctx.stroke();
+      }
+    }
+    for (k = 0; k < floats.length; k++) {
+      var f = floats[k];
+      ctx.globalAlpha = Math.min(1, f.life * 1.5);
+      var fsz = Math.max(13, Math.min(17, W / 26));
+      txt(f.text, f.x, f.y, fsz, '#000', 'center', true);
+      txt(f.text, f.x - 1, f.y - 1, fsz, f.col, 'center', true);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawHud() {
+    var fs = Math.max(14, Math.min(19, W / 22));
+    txt('🪙 ' + Math.floor(coins), 10, 20, fs, '#fff', 'left', true);
+    txt('🌊 ' + Math.max(1, wave), W / 2, 20, fs, '#fff', 'center', true);
+    txt('⭐ ' + score, W - 10, 20, fs, '#fff', 'right', true);
+    var left = queue.length + enemies.length;
+    txt('👾 ' + left + ' left', 10, 60, Math.max(12, fs - 3), '#fff', 'left', true);
+    var r = powerRect(), can = plv < 8 && coins >= powerCost();
+    ctx.fillStyle = can ? 'rgba(255,200,60,' + (0.55 + 0.25 * Math.sin(clock * 6)) + ')' : 'rgba(0,0,0,0.4)';
+    rr(r.x, r.y, r.w, r.h, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+    txt('💥 Lv' + plv + (plv < 8 ? '  ⬆' + powerCost() + '🪙' : '  MAX'), r.x + r.w / 2, r.y + r.h / 2, 13, '#fff', 'center', true);
+    if (banner > 0) {
+      ctx.globalAlpha = Math.min(1, banner);
+      var bs = Math.max(22, Math.min(36, W / 12));
+      txt(bannerText, W / 2, H * 0.32 + 2, bs, 'rgba(0,0,0,0.6)', 'center', true);
+      txt(bannerText, W / 2, H * 0.32, bs, '#fff', 'center', true);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function panel(lines, startY, fs) {
+    var y = startY;
+    for (var k = 0; k < lines.length; k++) {
+      var L = lines[k];
+      txt(L.t, W / 2, y, L.s || fs, L.c || '#fff', 'center', !!L.b);
+      y += (L.s || fs) * 1.55;
+    }
+  }
+
+  function drawMenu() {
+    ctx.fillStyle = 'rgba(5,15,35,0.66)'; ctx.fillRect(0, 0, W, H);
+    var fs = Math.max(12, Math.min(17, W / 24)), big = Math.max(26, Math.min(40, W / 10));
+    var lines = [
+      { t: '🏰 Town Defender', s: big, b: 1 },
+      { t: '🏰 🛕 🏨 🏦 🏥 📡', s: big * 0.9 },
+      { t: ' ', s: fs * 0.5 },
+      { t: 'Monsters are attacking the town!', b: 1 },
+      { t: 'Tap them to blast 💥 them', c: '#ffe27a' },
+      { t: ' ', s: fs * 0.5 },
+      { t: '🏰 Castle – shoots arrows' },
+      { t: '🛕 Temple – calls lightning' },
+      { t: '🏨 Hotel – shields the town' },
+      { t: '🏦 Bank – earns coins' },
+      { t: '🏥 Hospital – heals buildings' },
+      { t: '📡 Radar – slows monsters' },
+      { t: ' ', s: fs * 0.5 },
+      { t: 'Tap a building’s label to upgrade ⬆', c: '#a8ffb0' },
+      { t: 'Ruins can be rebuilt 🔧 for coins', c: '#a8ffb0' },
+      { t: ' ', s: fs * 0.8 },
+      { t: 'TAP TO START', s: big * 0.6, b: 1, c: (Math.floor(clock * 2) % 2) ? '#ffe27a' : '#fff' },
+      { t: best ? '🏆 Best: ' + best : ' ', s: fs, c: '#ffe27a' }
+    ];
+    var total = 0, k;
+    for (k = 0; k < lines.length; k++) total += (lines[k].s || fs) * 1.55;
+    panel(lines, Math.max(24, (H - total) / 2 + fs), fs);
+  }
+
+  function drawOver() {
+    ctx.fillStyle = 'rgba(20,0,0,0.65)'; ctx.fillRect(0, 0, W, H);
+    var fs = Math.max(16, Math.min(22, W / 18)), big = Math.max(28, Math.min(44, W / 9));
+    var lines = [
+      { t: '💥 Town Destroyed', s: big, b: 1 },
+      { t: ' ', s: fs },
+      { t: '🌊 Reached wave ' + wave },
+      { t: '⭐ Score ' + score },
+      { t: '🏆 Best ' + best, c: '#ffe27a' },
+      { t: ' ', s: fs },
+      { t: overT > 0.7 ? 'TAP TO PLAY AGAIN' : ' ', s: fs * 1.2, b: 1, c: (Math.floor(clock * 2) % 2) ? '#ffe27a' : '#fff' }
+    ];
+    var total = 0, k;
+    for (k = 0; k < lines.length; k++) total += (lines[k].s || fs) * 1.55;
+    panel(lines, (H - total) / 2 + fs, fs);
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) ctx.translate(rnd(-shake, shake) * 0.5, rnd(-shake, shake) * 0.5);
+    drawSky();
+    if (blds.length) { drawBuildings(); }
+    drawEnemies();
+    drawFx();
+    ctx.restore();
+    if (state === 'play' || state === 'over') drawHud();
+    if (state === 'menu') drawMenu();
+    if (state === 'over') drawOver();
+  }
+
+  var last = 0;
+  function frame(t) {
+    var dt = Math.min(0.05, (t - last) / 1000 || 0.016);
+    last = t;
+    update(dt);
+    draw();
+    window.requestAnimationFrame(frame);
+  }
+  reset(); state = 'menu';
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

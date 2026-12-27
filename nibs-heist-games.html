@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nib's Heist Games: Choose Your Path</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0f1830; --bg2:#1b2a52; --card:#16213f; --ink:#eef2ff; --muted:#9fb0d9;
+    --line:#2c3d6e; --accent:#ffb020; --kick:#ff5a36; --win:#3ddc97; --fail:#e63946;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%}
+  body{
+    font-family:'Nunito',system-ui,sans-serif; color:var(--ink);
+    background:radial-gradient(1200px 700px at 50% -10%,var(--bg2),var(--bg));
+    display:flex; justify-content:center; padding:18px 14px 40px;
+  }
+  .wrap{width:100%; max-width:600px}
+  header{display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:12px}
+  h1{font-family:'Bangers',cursive; letter-spacing:.06em; font-weight:400; font-size:28px; margin:0; color:var(--accent)}
+  .tally{font-size:13px; color:var(--muted); text-align:right; line-height:1.35}
+  .tally b{color:var(--ink)}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:18px; overflow:hidden;
+    box-shadow:0 18px 40px rgba(0,0,0,.35);
+  }
+  .art{display:block; border-bottom:1px solid var(--line); background:#101a38; user-select:none}
+  .art svg{display:block; width:100%; height:auto}
+  .body{padding:16px 16px 20px}
+  .scene-title{font-weight:800; font-size:19px; margin:0 0 6px}
+  .text{font-size:16px; line-height:1.5; margin:0 0 14px; color:#dbe4ff}
+  .choices{display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  button{font:inherit; cursor:pointer}
+  .choice{
+    display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;
+    padding:12px 10px 13px; border-radius:14px; color:var(--ink);
+    background:#1d2c55; border:2px solid var(--line); font-weight:800; font-size:15px; line-height:1.25;
+    transition:transform .08s ease, background .15s ease, border-color .15s ease;
+  }
+  .choice .ico{width:64px; height:64px; border-radius:12px; background:#101a38; display:flex; align-items:center; justify-content:center}
+  .choice .ico svg{width:46px; height:46px}
+  .choice:hover{background:#243667; border-color:#4663b5}
+  .choice:active{transform:scale(.97)}
+  .choice:focus-visible,.pill:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+  .choice small{font-weight:600; color:var(--muted); font-size:12.5px}
+  .choice.kick{background:linear-gradient(180deg,#5a2219,#3d1710); border-color:#b3411f; color:#ffd9c9}
+  .choice.kick .ico{background:#2a0f0a}
+  .choice.kick:hover{border-color:var(--kick)}
+  .end-label{font-family:'Bangers',cursive; font-size:64px; letter-spacing:.06em; line-height:1; margin:0 0 6px; text-align:center}
+  .end-label.fail{color:var(--fail); text-shadow:3px 3px 0 #3a0b10; transform:rotate(-3deg)}
+  .end-label.win{color:var(--win); text-shadow:3px 3px 0 #0b3a2a}
+  .quip{font-weight:800; text-align:center; font-size:17px; margin:0 0 16px; color:#fff; line-height:1.4}
+  .endbar{display:flex; gap:10px; flex-wrap:wrap; justify-content:center}
+  .pill{padding:11px 22px; border-radius:999px; border:1px solid var(--line); background:#1d2c55; color:var(--ink); font-weight:800}
+  .pill.primary{background:var(--accent); border-color:var(--accent); color:#2a1a00}
+  .route{display:inline-block; font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#ffcf70; margin:0 0 4px}
+  .note{display:inline-block; background:#12382c; border:1px solid #2a7a5d; color:#9cf0c8; padding:6px 11px; border-radius:10px; font-weight:800; font-size:14px; margin:0 0 10px}
+  .footer{margin-top:14px; font-size:12.5px; color:var(--muted); text-align:center}
+  .footer button{background:none; border:0; color:var(--muted); text-decoration:underline; padding:4px}
+
+  #flash{position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:50}
+  body.kicking .card{animation:shake .9s linear}
+  body.kicking #flash{animation:flash .95s ease-in forwards}
+  @keyframes shake{
+    0%{transform:translate(0,0)} 10%{transform:translate(-6px,3px) rotate(-.6deg)}
+    20%{transform:translate(7px,-4px) rotate(.6deg)} 30%{transform:translate(-9px,5px) rotate(-.8deg)}
+    40%{transform:translate(10px,-6px) rotate(.8deg)} 55%{transform:translate(-12px,7px) rotate(-1deg)}
+    70%{transform:translate(12px,-7px) rotate(1deg)} 100%{transform:translate(0,0)}
+  }
+  @keyframes flash{0%{opacity:0} 55%{opacity:0} 100%{opacity:1}}
+  body.fadein #flash{animation:unflash .9s ease-out forwards}
+  @keyframes unflash{0%{opacity:1} 100%{opacity:0}}
+  @media (prefers-reduced-motion: reduce){
+    body.kicking .card, body.kicking #flash, body.fadein #flash{animation:none}
+  }
+</style>
+</head>
+<body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<div id="flash"></div>
+<div class="wrap">
+  <header>
+    <h1>Nib's Heist Games</h1>
+    <div class="tally" id="tally"></div>
+  </header>
+  <main class="card" id="card" aria-live="polite"></main>
+  <div class="footer"><button id="reset" type="button">Reset progress</button></div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   Stick-figure drawing kit (all original characters)
+------------------------------------------------------------------- */
+const INK = "#141a33";
+const P = d => `<path d="${d}" fill="none" stroke="#f6f8ff" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity=".92"/><path d="${d}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+// Poses are drawn in local coords with the head centred on (0,0)
+const POSES = {
+  stand:{body:"M0 18L0 60", arms:["M0 30L-18 42L-20 58","M0 30L18 42L20 58"], legs:["M0 60L-14 92","M0 60L14 92"]},
+  wave: {body:"M0 18L0 60", arms:["M0 30L-18 42L-20 58","M0 30L20 20L30 6"], legs:["M0 60L-14 92","M0 60L14 92"]},
+  cheer:{body:"M0 18L0 60", arms:["M0 30L-20 14L-24 -6","M0 30L20 14L24 -6"], legs:["M0 60L-14 92","M0 60L14 92"]},
+  scared:{body:"M0 18L0 60", arms:["M0 30L-22 22L-14 6","M0 30L22 22L14 6"], legs:["M0 60L-12 76L-18 92","M0 60L12 76L18 92"]},
+  kick: {body:"M0 18L-6 58", arms:["M-3 30L-26 22L-34 32","M-3 30L20 18L36 24"], legs:["M-6 58L-22 76L-28 94","M-6 58L28 54L62 44"]},
+  aim:{body:"M0 18L0 60", arms:["M0 30L22 34L50 34","M0 30L18 40L44 40"], legs:["M0 60L-14 92","M0 60L14 92"]},
+  limbo:{body:"M2 18L26 52", arms:["M8 30L-12 40L-8 58","M8 30L-10 22L-22 30"], legs:["M26 52L10 74L14 94","M26 52L46 72L42 94"]}
+};
+
+function faceSVG(f){
+  if(f==="angry") return `<path d="M-12 0L-3 4M12 0L3 4" stroke="${INK}" stroke-width="3.2" stroke-linecap="round"/><circle cx="-6" cy="7" r="2.4" fill="${INK}"/><circle cx="6" cy="7" r="2.4" fill="${INK}"/><path d="M-6 15Q0 10 6 15" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  const e = (x)=>`<circle cx="${x}" cy="5" r="2.6" fill="${INK}"/>`;
+  if(f==="scared") return `<circle cx="-6" cy="5" r="4.5" fill="#fff" stroke="${INK}" stroke-width="2"/><circle cx="6" cy="5" r="4.5" fill="#fff" stroke="${INK}" stroke-width="2"/><circle cx="-6" cy="6" r="1.6" fill="${INK}"/><circle cx="6" cy="6" r="1.6" fill="${INK}"/><ellipse cx="0" cy="13" rx="3" ry="4" fill="${INK}"/>`;
+  if(f==="x") return `<path d="M-9 2L-3 8M-3 2L-9 8M3 2L9 8M9 2L3 8" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><path d="M-4 13Q0 10 4 13" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`;
+  if(f==="happy") return `<path d="M-9 6Q-6 1 -3 6M3 6Q6 1 9 6" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><path d="M-6 11Q0 19 6 11Z" fill="${INK}"/>`;
+  return `${e(-6)}${e(6)}<path d="M-4 12Q0 15 4 12" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`;
+}
+
+function person(x,y,pose="stand",o={}){
+  const s=o.s||1, rot=o.rot||0, who=o.who||"nib", face=o.face||"ok", p=POSES[pose];
+  let g=`<g transform="translate(${x} ${y}) rotate(${rot}) scale(${o.flip?-s:s} ${s})">`;
+  g+=P(p.body)+p.arms.map(P).join("")+p.legs.map(P).join("");
+  if(pose==="kick"){
+    g+=`<polygon points="66,44 100,30 90,43 106,52 68,54" fill="#ff8a1f"/><circle cx="62" cy="46" r="7" fill="#ff5a36" stroke="${INK}" stroke-width="3"/>`;
+  }
+  g+=`<circle r="18" fill="#f6f8ff" stroke="${INK}" stroke-width="4"/>`;
+  if(who==="nib"){
+    g+=`<path d="M-18 -3A18 18 0 0 1 18 -3Z" fill="#17b5a5" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
+    g+=`<rect x="-19.5" y="-6" width="39" height="7" rx="3" fill="#0e8579" stroke="${INK}" stroke-width="3"/>`;
+    g+=`<circle cy="-21" r="5" fill="#ffb020" stroke="${INK}" stroke-width="2.5"/>`;
+    g+=`<path d="M-10 21L10 21L12 29L-12 29Z" fill="#e63946" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M6 28L15 46" stroke="#e63946" stroke-width="7" stroke-linecap="round"/>`;
+  } else {
+    g+=`<path d="M-18 -4A18 18 0 0 1 18 -4Z" fill="#2a3a7a" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
+    g+=`<rect x="-21" y="-6" width="42" height="6" rx="3" fill="#1a2552" stroke="${INK}" stroke-width="3"/>`;
+    g+=`<circle cx="0" cy="34" r="4.5" fill="#ffd23f" stroke="${INK}" stroke-width="2"/>`;
+  }
+  g+=faceSVG(face);
+  if(who==="guard") g+=`<path d="M-10 9Q-5 4 0 8Q5 4 10 9" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  return g+"</g>";
+}
+const nib=(x,y,pose,o)=>person(x,y,pose,{...o,who:"nib"});
+const guard=(x,y,pose,o)=>person(x,y,pose,{...o,who:"guard"});
+
+const STARS=[[30,20],[80,50],[140,15],[200,35],[250,12],[300,28],[360,60],[110,70],[20,90],[380,20],[330,85],[60,130]];
+const stars = STARS.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.7" fill="#fff" opacity=".85"/>`).join("");
+const wrap = (inner,label)=>`<svg viewBox="0 0 400 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${label}">${inner}</svg>`;
+const nightBG = (id)=>`<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1330"/><stop offset="1" stop-color="#2a3a78"/></linearGradient></defs><rect width="400" height="220" fill="url(#${id})"/>${stars}`;
+
+function museum(cx){
+  const l=cx-85;
+  return `<polygon points="${l-5},108 ${cx},72 ${l+175},108" fill="#d8def5" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="${l}" y="108" width="170" height="10" fill="#c3cae8" stroke="${INK}" stroke-width="3"/>
+  ${[0,1,2,3,4,5].map(i=>`<rect x="${l+8+i*30}" y="118" width="12" height="58" fill="#eef1ff" stroke="${INK}" stroke-width="3"/>`).join("")}
+  <rect x="${l-8}" y="176" width="186" height="14" fill="#c3cae8" stroke="${INK}" stroke-width="3"/>
+  <rect x="${cx-13}" y="140" width="26" height="36" fill="#5b4a2e" stroke="${INK}" stroke-width="3"/>
+  <circle cx="${cx}" cy="94" r="6" fill="#ffd66b" stroke="${INK}" stroke-width="2.5"/>`;
+}
+function vaultDoor(cx,cy,r){
+  let sp="";
+  for(let a=0;a<180;a+=60){const t=a*Math.PI/180; sp+=`<line x1="${cx-Math.cos(t)*r*.72}" y1="${cy-Math.sin(t)*r*.72}" x2="${cx+Math.cos(t)*r*.72}" y2="${cy+Math.sin(t)*r*.72}" stroke="#5e6790" stroke-width="6" stroke-linecap="round"/>`;}
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#8a93b3" stroke="${INK}" stroke-width="4"/>
+  <circle cx="${cx}" cy="${cy}" r="${r*.78}" fill="#a3acc9" stroke="${INK}" stroke-width="3"/>${sp}
+  <circle cx="${cx}" cy="${cy}" r="${r*.24}" fill="#5e6790" stroke="${INK}" stroke-width="3"/>
+  <circle cx="${cx}" cy="${cy-r*.24+4}" r="3" fill="#ffd23f"/>`;
+}
+const gem=(x,y,k=1)=>`<g transform="translate(${x} ${y}) scale(${k})"><polygon points="0,-18 15,-6 9,14 -9,14 -15,-6" fill="#8fe3ff" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M-15 -6L15 -6M-5 -6L0 -18L5 -6M-5 -6L-9 14M5 -6L9 14" fill="none" stroke="${INK}" stroke-width="2"/></g>`;
+const lasers = (ys)=>ys.map(([x1,y1,x2,y2])=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ff3b4f" stroke-width="3" stroke-linecap="round" opacity=".9"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ffb3ba" stroke-width="1"/>`).join("");
+const LASERS=[[0,110,400,70],[0,150,400,150],[0,185,400,120],[0,60,400,100]];
+
+function rocket(x,y,rot=0,k=1){
+  return `<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k})"><path d="M-16 40L-34 62L-16 54Z M16 40L34 62L16 54Z" fill="#e8303a" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M0 -62C24 -40 24 20 17 44L-17 44C-24 20 -24 -40 0 -62Z" fill="#eef1ff" stroke="${INK}" stroke-width="3.5"/><path d="M0 -62C11 -53 16 -45 17 -36L-17 -36C-16 -45 -11 -53 0 -62Z" fill="#e8303a" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><circle cy="-12" r="9" fill="#8fe3ff" stroke="${INK}" stroke-width="3"/><rect x="-17" y="36" width="34" height="9" fill="#b8c0e0" stroke="${INK}" stroke-width="3"/></g>`;
+}
+const holdBase=()=>`<rect width="400" height="220" fill="#2b2230"/><rect y="176" width="400" height="44" fill="#3d3045"/><rect x="236" y="64" width="140" height="112" rx="8" fill="#5b6488" stroke="${INK}" stroke-width="4"/><circle cx="276" cy="110" r="22" fill="#8a93b3" stroke="${INK}" stroke-width="3"/><circle cx="276" cy="110" r="7" fill="${INK}"/><circle cx="334" cy="136" r="16" fill="#8a93b3" stroke="${INK}" stroke-width="3"/><circle cx="334" cy="136" r="5" fill="${INK}"/><path d="M236 92H206M236 150H196" stroke="#8a93b3" stroke-width="9" stroke-linecap="round"/>`;
+const crateArt=(x,y)=>`<g transform="translate(${x} ${y})"><rect width="54" height="44" fill="#b58a4a" stroke="${INK}" stroke-width="3"/><path d="M0 14H54M0 30H54M0 0L54 44M54 0L0 44" stroke="#7a5a2a" stroke-width="3"/></g>`;
+/* ------------------------------------------------------------------
+   Scenes
+------------------------------------------------------------------- */
+const SC = {
+  start:()=>wrap(
+    nightBG("g1")+`<circle cx="52" cy="42" r="17" fill="#fff7cf"/><rect y="190" width="400" height="30" fill="#1c2a52"/>`+
+    museum(262)+nib(85,107,"stand",{s:.9})+
+    `<rect x="12" y="150" width="46" height="34" fill="#4b5578" stroke="${INK}" stroke-width="3"/><path d="M18 158H52M18 167H52M18 176H52" stroke="${INK}" stroke-width="3"/>`+
+    `<g transform="translate(170 46) scale(.38)"><ellipse rx="92" ry="34" fill="#e8303a" stroke="${INK}" stroke-width="8"/><path d="M-92 0L-120 -22L-108 0L-120 22Z" fill="#c4202b" stroke="${INK}" stroke-width="6"/><rect x="-26" y="30" width="52" height="16" rx="5" fill="#cfd6ee" stroke="${INK}" stroke-width="6"/></g>`+
+    rocket(380,148,0,.42),
+    "Nib outside the museum with an airship overhead and a rocket nearby"),
+
+  vent:()=>wrap(
+    `<rect width="400" height="220" fill="#1a1030"/><rect y="190" width="400" height="30" fill="#2a1d4d"/>`+
+    `<rect x="24" y="0" width="70" height="16" fill="#8a8fa8" stroke="${INK}" stroke-width="3"/><path d="M34 0V16M48 0V16M62 0V16M76 0V16" stroke="${INK}" stroke-width="3"/>`+
+    vaultDoor(350,128,44)+lasers(LASERS)+nib(120,100,"scared",{s:.9,face:"scared"})+
+    `<g fill="#d6cdf0" opacity=".6"><circle cx="40" cy="50" r="2"/><circle cx="70" cy="80" r="1.5"/><circle cx="170" cy="60" r="2"/><circle cx="210" cy="90" r="1.5"/></g>`,
+    "Nib in a hall full of laser beams"),
+
+  janitor:()=>wrap(
+    `<rect width="400" height="220" fill="#2b3560"/><rect y="170" width="400" height="50" fill="#3a2f52"/>`+
+    guard(300,88,"stand",{s:.9})+
+    `<rect x="236" y="130" width="130" height="62" fill="#7a5a3a" stroke="${INK}" stroke-width="3"/><rect x="262" y="120" width="30" height="12" fill="#fff" stroke="${INK}" stroke-width="2"/><path d="M267 124H287M267 128H283" stroke="#888" stroke-width="1.5"/>`+
+    `<line x1="128" y1="116" x2="114" y2="186" stroke="#8a6a3a" stroke-width="4" stroke-linecap="round"/><path d="M100 186H128L124 200H104Z" fill="#cfd6ee" stroke="${INK}" stroke-width="3"/>`+
+    `<path d="M40 160H82L78 196H44Z" fill="#4aa3d9" stroke="${INK}" stroke-width="3"/>`+
+    nib(80,98,"stand",{s:.9}),
+    "Nib with a mop, facing a sleepy guard"),
+
+  vault:()=>wrap(
+    `<rect width="400" height="220" fill="#1d2547"/><rect y="190" width="400" height="30" fill="#2a3466"/>`+
+    vaultDoor(285,110,70)+
+    `<rect x="195" y="96" width="34" height="46" rx="3" fill="#2c3a6e" stroke="${INK}" stroke-width="3"/>${[0,1,2].map(r=>[0,1,2].map(c=>`<circle cx="${205+c*10}" cy="${106+r*11}" r="3" fill="#9fb0d9"/>`).join("")).join("")}`+
+    nib(85,100,"stand",{s:.9}),
+    "Nib in front of the vault door"),
+
+  win:()=>wrap(
+    `<rect width="400" height="220" fill="#1d2547"/><rect y="190" width="400" height="30" fill="#2a3466"/>`+
+    `<ellipse cx="285" cy="115" rx="26" ry="66" fill="#8a93b3" stroke="${INK}" stroke-width="4"/><ellipse cx="270" cy="115" rx="40" ry="60" fill="#101a38"/>`+
+    `<circle cx="268" cy="108" r="46" fill="#8fe3ff" opacity=".25"/>`+
+    [0,40,80,120,160,200,240,280,320].map(a=>`<line x1="268" y1="108" x2="${268+Math.cos(a*Math.PI/180)*60}" y2="${108+Math.sin(a*Math.PI/180)*60}" stroke="#bff3ff" stroke-width="2" opacity=".6"/>`).join("")+
+    gem(268,108,1.6)+nib(110,100,"cheer",{s:.9,face:"happy"})+
+    `<g fill="#ffd23f"><circle cx="330" cy="50" r="3"/><circle cx="200" cy="40" r="2.5"/><circle cx="350" cy="150" r="3"/></g>`,
+    "Nib cheers with the Moonstone"),
+
+  limbo:()=>wrap(
+    `<rect width="400" height="220" fill="#1a1030"/><rect y="190" width="400" height="30" fill="#2a1d4d"/>`+
+    `<circle cx="30" cy="22" r="12" fill="#ff3b4f"/><circle cx="370" cy="22" r="12" fill="#ff3b4f"/><circle cx="30" cy="22" r="22" fill="#ff3b4f" opacity=".25"/><circle cx="370" cy="22" r="22" fill="#ff3b4f" opacity=".25"/>`+
+    lasers([[0,80,400,80],[0,110,400,110],[0,140,400,140]])+
+    nib(150,138,"limbo",{s:.7,face:"scared"})+
+    `<text x="200" y="62" text-anchor="middle" font-family="Bangers,cursive" font-size="40" fill="#ff3b4f" stroke="${INK}" stroke-width="1.5">ALARM!</text>`,
+    "Nib bent backwards under lasers while an alarm sounds"),
+
+  mop:()=>wrap(
+    `<rect width="400" height="220" fill="#2b3560"/><rect y="170" width="400" height="50" fill="#3a2f52"/>`+
+    `<ellipse cx="190" cy="192" rx="120" ry="12" fill="#6fb6e8" opacity=".7"/>`+
+    guard(210,92,"scared",{s:.8,rot:-62,face:"scared"})+
+    `<text x="335" y="190" font-size="70" text-anchor="middle">🦖</text>`+
+    `<path d="M40 160H82L78 196H44Z" fill="#4aa3d9" stroke="${INK}" stroke-width="3"/>`+
+    nib(70,98,"scared",{s:.85}),
+    "A guard slides across the floor towards a dinosaur skeleton"),
+
+  spoon:()=>wrap(
+    `<rect width="400" height="220" fill="#1d2547"/><rect y="190" width="400" height="30" fill="#2a3466"/>`+
+    vaultDoor(300,112,64)+
+    `<circle cx="30" cy="22" r="12" fill="#ff3b4f"/><circle cx="30" cy="22" r="22" fill="#ff3b4f" opacity=".25"/>`+
+    nib(110,100,"scared",{s:.9,face:"scared"})+
+    `<path d="M132 138L160 120L176 134" fill="none" stroke="#cfd6ee" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="184" cy="141" rx="9" ry="6" transform="rotate(40 184 141)" fill="#cfd6ee" stroke="${INK}" stroke-width="3"/>`,
+    "Nib with a bent spoon while an alarm rings"),
+
+  k_door:()=>wrap(
+    `<defs><radialGradient id="gw" cx="50%" cy="65%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9d3f0"/></radialGradient></defs><rect width="400" height="220" fill="url(#gw)"/>`+
+    `<ellipse cx="200" cy="170" rx="165" ry="30" fill="#bfe8ff" stroke="#fff" stroke-width="3"/><ellipse cx="200" cy="170" rx="130" ry="20" fill="#e6f7ff" opacity=".8"/>`+
+    nib(185,150,"stand",{s:.6,rot:84,face:"x"})+
+    `<text x="305" y="150" font-size="34" text-anchor="middle">🕊️</text><text x="320" y="95" font-family="Nunito,sans-serif" font-size="16" fill="#5a6590" font-weight="800">coo?</text>`+
+    `<g fill="none" stroke="#ff8a1f" stroke-width="3" stroke-linecap="round"><path d="M50 150l14-8M345 165l12-6M95 188l-10 10"/></g>`,
+    "Where the museum used to be: a circle of glass, a pigeon and a dizzy Nib"),
+
+  k_lasers:()=>wrap(
+    nightBG("g2")+`<rect y="190" width="400" height="30" fill="#1c2a52"/>`+
+    `<circle cx="335" cy="46" r="30" fill="#fff7cf"/><circle cx="355" cy="34" r="15" fill="#1a2757"/>`+
+    `<defs><clipPath id="cl"><rect x="0" y="0" width="200" height="220"/></clipPath><clipPath id="cr"><rect x="200" y="0" width="200" height="220"/></clipPath></defs>`+
+    `<g clip-path="url(#cl)" transform="translate(-9 0)">${museum(200)}</g><g clip-path="url(#cr)" transform="translate(9 7)">${museum(200)}</g>`+
+    `<line x1="200" y1="170" x2="360" y2="30" stroke="#ff3b4f" stroke-width="5" stroke-linecap="round"/><line x1="200" y1="170" x2="360" y2="30" stroke="#fff" stroke-width="1.5"/>`+
+    nib(45,100,"scared",{s:.8,face:"scared"}),
+    "A laser beam slices the museum in half and takes a bite out of the moon"),
+
+  k_guard:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<circle cx="200" cy="360" r="190" fill="#2d6fb0"/><path d="M60 250Q110 215 170 232Q130 250 100 262Z" fill="#4c9a58"/><path d="M250 190Q300 180 335 215Q290 230 255 215Z" fill="#4c9a58"/><circle cx="200" cy="360" r="196" fill="none" stroke="#5db3ff" stroke-width="5" opacity=".55"/>`+
+    guard(215,70,"wave",{s:.65,rot:25,face:"happy"})+
+    `<g transform="translate(310 52) rotate(25)"><rect width="34" height="40" fill="#fff" stroke="${INK}" stroke-width="2.5"/><path d="M5 10H29M5 18H29M5 26H22" stroke="#aaa" stroke-width="2"/></g>`+
+    `<path d="M150 200Q165 150 200 120" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="5 6" opacity=".6"/>`,
+    "A guard waving in orbit above the Earth"),
+
+  k_safe:()=>wrap(
+    `<rect width="400" height="220" fill="#101a38"/>`+
+    `<circle cx="200" cy="112" r="92" fill="#7a4a2a" stroke="${INK}" stroke-width="4"/><circle cx="200" cy="112" r="70" fill="#a8602b"/><circle cx="200" cy="112" r="45" fill="#e08a2f"/><circle cx="200" cy="112" r="22" fill="#ffd34a"/>`+
+    `<path d="M200 14V210" stroke="#fff" stroke-width="3" stroke-dasharray="6 7"/>`+
+    `<text x="200" y="14" font-size="22" text-anchor="middle">🏛️</text>`+
+    `<g transform="translate(200 204)"><rect x="-17" y="-17" width="34" height="34" rx="4" fill="#8a93b3" stroke="${INK}" stroke-width="3"/><circle r="7" fill="#5e6790" stroke="${INK}" stroke-width="2.5"/></g>`+
+    `<text x="236" y="208" font-family="Nunito,sans-serif" font-size="13" font-weight="800" fill="#bcd0ff">somewhere near Perth</text>`+
+    `<g stroke="#ffd23f" stroke-width="3" stroke-linecap="round"><path d="M165 196l-12-6M165 208l-14 2M235 190l12-8"/></g>`,
+    "A safe passes straight through the Earth and out the other side"),
+
+  roof:()=>wrap(
+    nightBG("g3")+`<rect y="190" width="400" height="30" fill="#1c2a52"/><rect x="0" y="176" width="190" height="14" fill="#2b3a6e" stroke="${INK}" stroke-width="3"/>`+
+    `<g><ellipse cx="290" cy="62" rx="92" ry="34" fill="#e8303a" stroke="${INK}" stroke-width="4"/><path d="M200 62L174 40L186 62L174 84Z" fill="#c4202b" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><rect x="262" y="92" width="52" height="16" rx="5" fill="#cfd6ee" stroke="${INK}" stroke-width="3"/><circle cx="174" cy="62" r="11" fill="none" stroke="${INK}" stroke-width="3"/><path d="M174 51V73M163 62H185" stroke="${INK}" stroke-width="3"/><path d="M250 44Q290 30 330 44" fill="none" stroke="#ff8a90" stroke-width="4" stroke-linecap="round"/></g>`+
+    `<g stroke="${INK}" stroke-width="3" stroke-linecap="round"><path d="M276 108L268 176M296 108L304 176"/>${[0,1,2,3,4,5].map(i=>`<path d="M${274-i*1.5} ${118+i*10}L${298+i*1.5} ${118+i*10}"/>`).join("")}</g>`+
+    nib(95,98,"stand",{s:.9,face:"happy"})+gem(130,150,.7),
+    "A red airship hovers over the museum roof with a rope ladder"),
+
+  pad:()=>wrap(
+    `<defs><linearGradient id="gp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3a78"/><stop offset="1" stop-color="#ff9a5c"/></linearGradient></defs><rect width="400" height="220" fill="url(#gp)"/>`+
+    `<rect y="190" width="400" height="30" fill="#4b4f6e"/><rect x="236" y="70" width="12" height="120" fill="#8a93b3" stroke="${INK}" stroke-width="3"/><path d="M248 90H290M248 130H290M248 170H290" stroke="${INK}" stroke-width="3"/>`+
+    rocket(310,128,0,1)+
+    `<g fill="#fff" opacity=".8"><circle cx="280" cy="190" r="12"/><circle cx="335" cy="192" r="14"/><circle cx="310" cy="196" r="10"/></g>`+
+    nib(95,98,"wave",{s:.9,face:"happy"}),
+    "Nib beside a rocket on the launch pad"),
+
+  cockpit:()=>wrap(
+    `<rect width="400" height="220" fill="#101a38"/><circle cx="270" cy="82" r="64" fill="#05070f" stroke="${INK}" stroke-width="6"/><circle cx="270" cy="82" r="58" fill="#05070f" stroke="#8a93b3" stroke-width="4"/>`+
+    `<g>${STARS.map(([x,y])=>`<circle cx="${250+(x%80)-30}" cy="${50+(y%60)}" r="1.5" fill="#fff"/>`).join("")}</g><circle cx="290" cy="76" r="30" fill="#e8e8f0"/><circle cx="280" cy="68" r="6" fill="#c9c9d6"/><circle cx="300" cy="88" r="8" fill="#c9c9d6"/><circle cx="296" cy="62" r="4" fill="#c9c9d6"/>`+
+    nib(110,86,"stand",{s:.9})+
+    `<rect x="0" y="150" width="400" height="70" fill="#27345f" stroke="${INK}" stroke-width="4"/><rect x="20" y="160" width="130" height="40" rx="6" fill="#1a2552" stroke="${INK}" stroke-width="3"/>`+
+    `<circle cx="42" cy="180" r="7" fill="#3ddc97"/><circle cx="66" cy="180" r="7" fill="#ffd23f"/><circle cx="90" cy="180" r="7" fill="#8fe3ff"/><rect x="108" y="172" width="30" height="14" rx="3" fill="#9fb0d9"/>`+
+    `<circle cx="300" cy="182" r="18" fill="#e63946" stroke="${INK}" stroke-width="4"/><text x="300" y="214" text-anchor="middle" font-family="Nunito,sans-serif" font-size="10" font-weight="800" fill="#ffb3ba">DO NOT KICK</text>`+
+    `<path d="M200 150L200 128" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><circle cx="200" cy="124" r="7" fill="#e8303a" stroke="${INK}" stroke-width="3"/>`,
+    "Inside the cockpit with the Moon in the window"),
+
+  moon:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<circle cx="330" cy="50" r="30" fill="#2d6fb0"/><path d="M312 40Q326 30 338 42Q326 54 314 52Z" fill="#4c9a58"/>`+
+    `<circle cx="200" cy="420" r="260" fill="#d9d9e4" stroke="#b8b8c8" stroke-width="4"/><circle cx="120" cy="196" r="14" fill="#c4c4d2"/><circle cx="330" cy="188" r="10" fill="#c4c4d2"/><circle cx="60" cy="206" r="8" fill="#c4c4d2"/>`+
+    `<circle cx="250" cy="150" r="52" fill="#8fe3ff" opacity=".22"/>`+gem(250,150,1.5)+
+    nib(125,100,"cheer",{s:.9,face:"happy"}),
+    "Nib returns the Moonstone to the Moon"),
+
+  k_airship:()=>wrap(
+    nightBG("g4")+`<rect y="190" width="400" height="30" fill="#1c2a52"/><rect x="0" y="176" width="190" height="14" fill="#2b3a6e" stroke="${INK}" stroke-width="3"/>`+
+    `<g transform="translate(270 70)"><circle r="46" fill="#ffb020" opacity=".9"/><circle r="30" fill="#fff2a8"/><g stroke="#ff8a1f" stroke-width="5" stroke-linecap="round">${[...Array(10)].map((_,i)=>{const a=i*36*Math.PI/180;return `<line x1="${Math.cos(a)*48}" y1="${Math.sin(a)*48}" x2="${Math.cos(a)*74}" y2="${Math.sin(a)*74}"/>`}).join("")}</g></g>`+
+    `<polygon points="190,40 214,52 200,70" fill="#e8303a" stroke="${INK}" stroke-width="3"/><polygon points="340,100 372,88 360,122" fill="#e8303a" stroke="${INK}" stroke-width="3"/><polygon points="250,130 270,150 240,152" fill="#c4202b" stroke="${INK}" stroke-width="3"/><circle cx="330" cy="30" r="12" fill="none" stroke="${INK}" stroke-width="3"/><path d="M330 20V40M320 30H340" stroke="${INK}" stroke-width="3"/>`+
+    `<g fill="#ff4d6d"><circle cx="130" cy="40" r="3"/><circle cx="370" cy="50" r="3"/><circle cx="150" cy="120" r="2.5"/></g>`+
+    nib(80,98,"scared",{s:.9,face:"scared"}),
+    "The airship explodes in a firework over the museum roof"),
+
+  k_rocket:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<circle cx="270" cy="82" r="68" fill="#e8e8f0" stroke="#b8b8c8" stroke-width="3"/><circle cx="240" cy="62" r="10" fill="#c9c9d6"/><circle cx="300" cy="104" r="12" fill="#c9c9d6"/><circle cx="296" cy="56" r="6" fill="#c9c9d6"/>`+
+    rocket(232,118,-62,.8)+
+    `<g stroke="#ffd23f" stroke-width="3" stroke-linecap="round"><path d="M250 150l8 10M226 156l-6 12M270 138l12 6"/></g>`+
+    `<rect y="196" width="400" height="24" fill="#2b3a6e"/>`+nib(60,106,"scared",{s:.8,face:"scared"}),
+    "A rocket stuck nose-first in the Moon while Nib watches from Earth"),
+
+  k_engine:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>`+
+    [...Array(14)].map((_,i)=>`<line x1="${400-((i*53)%300)}" y1="${12+i*15}" x2="${400-((i*53)%300)+90}" y2="${12+i*15}" stroke="#fff" stroke-width="1.5" opacity=".5"/>`).join("")+
+    `<text x="90" y="70" font-size="40">🪐</text><text x="330" y="190" font-size="26">🌌</text><text x="40" y="190" font-size="22">☄️</text>`+
+    `<polygon points="60,110 150,96 150,124" fill="#ffb020"/><polygon points="80,110 150,102 150,118" fill="#fff2a8"/>`+
+    rocket(240,110,90,.8)+
+    `<text x="300" y="40" font-family="Bangers,cursive" font-size="22" fill="#9fb0d9" transform="rotate(-6 300 40)">bye!</text>`,
+    "A spaceship blasts through the galaxy at impossible speed"),
+
+  deck:()=>wrap(
+    `<rect width="400" height="220" fill="#2a1f3d"/><rect y="170" width="400" height="50" fill="#3b2c52"/>`+
+    `<defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1330"/><stop offset="1" stop-color="#3b5aa8"/></linearGradient></defs>`+
+    `<rect x="150" y="14" width="236" height="110" rx="10" fill="url(#gd)" stroke="${INK}" stroke-width="5"/>${[[170,30],[230,50],[300,26],[350,60],[200,80]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.6" fill="#fff"/>`).join("")}`+
+    `<g transform="translate(268 108) scale(.5)">${museum(0)}</g>`+
+    `<rect x="240" y="106" width="60" height="6" fill="#8fe3ff" opacity=".5"/>`+
+    `<circle cx="345" cy="150" r="24" fill="none" stroke="#c89a4a" stroke-width="7"/><circle cx="345" cy="150" r="5" fill="#c89a4a"/><path d="M345 126V174M321 150H369M328 133L362 167M362 133L328 167" stroke="#c89a4a" stroke-width="4"/>`+
+    guard(285,86,"stand",{s:.85,face:"x"})+
+    `<text x="305" y="58" font-family="Bangers,cursive" font-size="20" fill="#bcd0ff">zzz</text>`+
+    nib(90,98,"wave",{s:.9,face:"happy"}),
+    "Nib on the airship deck beside a sleeping captain"),
+
+  deck_caught:()=>wrap(
+    `<rect width="400" height="220" fill="#2a1f3d"/><rect y="170" width="400" height="50" fill="#3b2c52"/>`+
+    `<defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1330"/><stop offset="1" stop-color="#3b5aa8"/></linearGradient></defs>`+
+    `<rect x="150" y="14" width="236" height="110" rx="10" fill="url(#gd)" stroke="${INK}" stroke-width="5"/>${[[170,30],[230,50],[300,26],[350,60],[200,80]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.6" fill="#fff"/>`).join("")}`+
+    `<g transform="translate(268 108) scale(.5)">${museum(0)}</g>`+
+    `<rect x="240" y="106" width="60" height="6" fill="#8fe3ff" opacity=".5"/>`+
+    `<circle cx="345" cy="150" r="24" fill="none" stroke="#c89a4a" stroke-width="7"/><circle cx="345" cy="150" r="5" fill="#c89a4a"/><path d="M345 126V174M321 150H369M328 133L362 167M362 133L328 167" stroke="#c89a4a" stroke-width="4"/>`+
+    guard(285,86,"wave",{s:.85,face:"scared"})+
+    `<text x="305" y="58" font-family="Bangers,cursive" font-size="20" fill="#bcd0ff">HEY!</text>`+
+    nib(90,98,"scared",{s:.9,face:"scared"}),
+    "The captain wakes up and Nib is caught on the airship deck"),
+
+  moon_empty:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<circle cx="330" cy="50" r="30" fill="#2d6fb0"/><path d="M312 40Q326 30 338 42Q326 54 314 52Z" fill="#4c9a58"/>`+
+    `<circle cx="200" cy="420" r="260" fill="#d9d9e4" stroke="#b8b8c8" stroke-width="4"/><circle cx="120" cy="196" r="14" fill="#c4c4d2"/><circle cx="330" cy="188" r="10" fill="#c4c4d2"/>`+
+    `<text x="260" y="168" font-size="44" text-anchor="middle">🪨</text><text x="215" y="110" font-family="Bangers,cursive" font-size="40" fill="#ffd23f">?</text>`+
+    nib(125,100,"scared",{s:.9,face:"scared"}),
+    "Nib on the Moon with no Moonstone in sight"),
+
+  win_air:()=>wrap(
+    nightBG("g5")+
+    `<ellipse cx="200" cy="82" rx="130" ry="46" fill="#e8303a" stroke="${INK}" stroke-width="4"/><path d="M70 82L40 58L56 82L40 106Z" fill="#c4202b" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M130 52Q200 34 270 52" fill="none" stroke="#ff8a90" stroke-width="5" stroke-linecap="round"/>`+
+    nib(200,138,"cheer",{s:.75,face:"happy"})+gem(250,138,1.1)+
+    `<rect x="150" y="160" width="100" height="34" rx="8" fill="#cfd6ee" stroke="${INK}" stroke-width="4"/>`+
+    `<g fill="#ffd23f"><circle cx="330" cy="40" r="3"/><circle cx="60" cy="150" r="3"/><circle cx="350" cy="140" r="2.5"/></g>`,
+    "Nib celebrates in an airship gondola with the Moonstone"),
+
+  k_deck:()=>wrap(
+    nightBG("g6")+
+    `<g fill="none" stroke="#9fb0d9" stroke-width="3" stroke-linecap="round" opacity=".7"><path d="M200 110m-50 0a50 36 0 1 0 100 0"/><path d="M200 110m-80 0a80 56 0 1 0 160 0"/><path d="M200 110m-115 0a115 80 0 1 0 230 0"/></g>`+
+    `<g transform="rotate(28 200 110)"><ellipse cx="200" cy="110" rx="70" ry="26" fill="#e8303a" stroke="${INK}" stroke-width="4"/><path d="M132 110L112 92L120 110L112 128Z" fill="#c4202b" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><rect x="180" y="134" width="40" height="14" rx="4" fill="#cfd6ee" stroke="${INK}" stroke-width="3"/></g>`+
+    nib(200,160,"scared",{s:.45,rot:30,face:"scared"})+
+    `<text x="200" y="40" text-anchor="middle" font-family="Bangers,cursive" font-size="40" fill="#fff" stroke="${INK}" stroke-width="2" paint-order="stroke">WHEEEEE!</text>`,
+    "The airship spins like a top after a kick to the steering wheel"),
+
+  m_start:()=>wrap(
+    nightBG("g7")+`<circle cx="52" cy="42" r="17" fill="#fff7cf"/><rect y="190" width="400" height="30" fill="#1c2a52"/>`+
+    museum(285)+nib(85,107,"stand",{s:.9})+
+    `<rect x="12" y="150" width="46" height="34" fill="#4b5578" stroke="${INK}" stroke-width="3"/><path d="M18 158H52M18 167H52M18 176H52" stroke="${INK}" stroke-width="3"/>`,
+    "Nib outside Gloomsby Museum at night"),
+
+  menu:()=>wrap(
+    nightBG("g8")+`<rect y="175" width="400" height="45" fill="#1c2a52"/>`+
+    `<g transform="translate(8 66) scale(.55)">${museum(120)}</g>`+
+    `<g transform="translate(205 46) scale(.5)"><ellipse rx="92" ry="34" fill="#e8303a" stroke="${INK}" stroke-width="7"/><path d="M-92 0L-120 -22L-108 0L-120 22Z" fill="#c4202b" stroke="${INK}" stroke-width="5"/><rect x="-26" y="30" width="52" height="16" rx="5" fill="#cfd6ee" stroke="${INK}" stroke-width="5"/></g>`+
+    rocket(335,118,0,.9)+nib(205,112,"wave",{s:.6,face:"happy"}),
+    "A museum, an airship and a rocket: three games to choose from"),
+
+  hold:()=>wrap(
+    holdBase()+crateArt(18,140)+`<g stroke="${INK}" stroke-width="3" stroke-linecap="round"><path d="M8 150l-5 -4M8 166l-6 0"/></g>`+
+    guard(185,92,"stand",{s:.85})+`<text x="150" y="52" font-size="22">♪</text>`+nib(105,98,"stand",{s:.9}),
+    "Nib in the cargo hold beside a rattling crate and a humming engineer"),
+
+  crate_fail:()=>wrap(
+    `<rect width="400" height="220" fill="#2b2230"/><rect y="176" width="400" height="44" fill="#3d3045"/>`+
+    `<path d="M300 150L330 120L340 150Z M360 160L380 130L390 165Z" fill="#b58a4a" stroke="${INK}" stroke-width="3"/>`+
+    `<text x="250" y="150" font-size="54">🪿</text><text x="305" y="112" font-size="50">🪿</text><text x="200" y="110" font-size="46">🪿</text>`+
+    `<text x="200" y="40" text-anchor="middle" font-family="Bangers,cursive" font-size="44" fill="#ffd23f" stroke="${INK}" stroke-width="2" paint-order="stroke">HONK!</text>`+
+    nib(90,100,"scared",{s:.9,face:"scared"}),
+    "A crate bursts open and angry geese chase Nib"),
+
+  win_hold:()=>wrap(
+    holdBase()+`<circle cx="276" cy="110" r="30" fill="#3ddc97" opacity=".5"/>`+
+    guard(215,92,"wave",{s:.85,face:"happy"})+nib(120,98,"cheer",{s:.9,face:"happy"})+
+    `<text x="330" y="52" font-size="26">⚙️</text><text x="160" y="40" font-size="22">🔧</text>`,
+    "Nib and the engineer celebrate in the engine room"),
+
+  k_hold:()=>wrap(
+    `<rect width="400" height="220" fill="#1b1424"/>`+
+    `<g transform="translate(270 100)"><circle r="76" fill="#ffb020"/><circle r="52" fill="#fff2a8"/><g stroke="#ff8a1f" stroke-width="6" stroke-linecap="round">${[...Array(12)].map((_,i)=>{const a=i*30*Math.PI/180;return `<line x1="${Math.cos(a)*78}" y1="${Math.sin(a)*78}" x2="${Math.cos(a)*108}" y2="${Math.sin(a)*108}"/>`}).join("")}</g></g>`+
+    `<text x="160" y="50" font-size="30">⚙️</text><text x="350" y="40" font-size="26">⚙️</text><text x="340" y="190" font-size="30">🔩</text><text x="200" y="190" font-size="26">🔧</text>`+
+    `<text x="200" y="36" text-anchor="middle" font-family="Bangers,cursive" font-size="36" fill="#fff" stroke="${INK}" stroke-width="2" paint-order="stroke">KA-BOOM!</text>`+
+    nib(70,110,"scared",{s:.9,face:"scared"}),
+    "The engine explodes after a kick, scattering gears across the hold"),
+
+  airlock:()=>wrap(
+    `<rect width="400" height="220" fill="#34405f"/><rect y="176" width="400" height="44" fill="#262f4a"/>`+
+    [0,1].map(i=>`<rect x="${20+i*40}" y="50" width="34" height="126" rx="4" fill="#4b5578" stroke="${INK}" stroke-width="3"/><circle cx="${37+i*40}" cy="78" r="10" fill="#bff3ff" stroke="${INK}" stroke-width="3"/><rect x="${27+i*40}" y="90" width="20" height="50" rx="6" fill="#f6f8ff" stroke="${INK}" stroke-width="3"/>`).join("")+
+    `<circle cx="310" cy="106" r="66" fill="#8a93b3" stroke="${INK}" stroke-width="5"/><circle cx="310" cy="106" r="50" fill="#a3acc9" stroke="${INK}" stroke-width="3"/><path d="M310 56V156M260 106H360M275 71L345 141M345 71L275 141" stroke="#5e6790" stroke-width="6" stroke-linecap="round"/><circle cx="310" cy="106" r="12" fill="#e63946" stroke="${INK}" stroke-width="3"/>`+
+    nib(170,98,"stand",{s:.9}),
+    "Nib in the rocket's airlock beside the space suits and the hatch"),
+
+  spacewalk:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<circle cx="340" cy="260" r="120" fill="#2d6fb0"/><path d="M270 180Q320 160 360 190Q310 200 280 195Z" fill="#4c9a58"/>`+
+    rocket(70,140,70,.5)+
+    nib(220,100,"scared",{s:.85,rot:25,face:"scared"})+
+    `<text x="140" y="50" font-family="Bangers,cursive" font-size="28" fill="#9fb0d9">…wait for me?</text>`,
+    "Nib floating away from the rocket without a space suit"),
+
+  win_suit:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<circle cx="330" cy="50" r="30" fill="#2d6fb0"/><path d="M312 40Q326 30 338 42Q326 54 314 52Z" fill="#4c9a58"/>`+
+    `<circle cx="200" cy="420" r="260" fill="#d9d9e4" stroke="#b8b8c8" stroke-width="4"/><circle cx="60" cy="206" r="9" fill="#c4c4d2"/><circle cx="330" cy="188" r="10" fill="#c4c4d2"/>`+
+    `<path d="M290 120V190" stroke="${INK}" stroke-width="4"/><rect x="290" y="120" width="34" height="22" fill="#3ddc97" stroke="${INK}" stroke-width="3"/>`+
+    `<circle cx="215" cy="150" r="46" fill="#8fe3ff" opacity=".22"/>`+gem(215,150,1.4)+
+    nib(125,100,"cheer",{s:.9,face:"happy"})+
+    `<circle cx="125" cy="100" r="25" fill="#bff3ff" opacity=".3" stroke="#fff" stroke-width="3"/>`,
+    "Nib in a space suit on the Moon with the Moonstone"),
+
+  k_airlock:()=>wrap(
+    `<rect width="400" height="220" fill="#05070f"/>${stars}`+
+    `<rect x="0" y="0" width="90" height="220" fill="#34405f" stroke="${INK}" stroke-width="4"/><circle cx="90" cy="110" r="46" fill="#05070f" stroke="${INK}" stroke-width="5"/>`+
+    `<g transform="translate(190 60) rotate(30)"><circle r="34" fill="#8a93b3" stroke="${INK}" stroke-width="4"/><path d="M0 -26V26M-26 0H26" stroke="#5e6790" stroke-width="6"/></g>`+
+    [0,1,2,3].map(i=>`<line x1="${130+i*10}" y1="${130+i*14}" x2="${200+i*10}" y2="${130+i*14}" stroke="#fff" stroke-width="2" opacity=".6"/>`).join("")+
+    nib(300,120,"scared",{s:.85,rot:-25,face:"scared"})+
+    `<text x="250" y="40" font-family="Bangers,cursive" font-size="36" fill="#9fb0d9">WHOOOSH</text>`,
+    "The hatch and Nib shoot out of the airlock into space"),
+
+  win_code:()=>SC.win().replace("</svg>",`<rect x="150" y="14" width="100" height="32" rx="6" fill="#101a38" stroke="#3ddc97" stroke-width="3"/><text x="200" y="39" text-anchor="middle" font-family="Bangers,cursive" font-size="26" fill="#3ddc97">1-2-3-4</text></svg>`),
+
+  win_glitter:()=>SC.win().replace("</svg>",`<g>${[[60,40,"#ffd23f"],[120,30,"#ff7ac8"],[210,24,"#8fe3ff"],[330,36,"#ffd23f"],[360,90,"#ff7ac8"],[40,120,"#8fe3ff"],[180,190,"#ffd23f"],[300,190,"#ff7ac8"]].map(([x,y,c])=>`<rect x="${x}" y="${y}" width="7" height="7" fill="${c}" transform="rotate(30 ${x} ${y})"/>`).join("")}</g></svg>`),
+
+  mop_angry:()=>wrap(
+    `<rect width="400" height="220" fill="#2b3560"/><rect y="170" width="400" height="50" fill="#3a2f52"/>`+
+    `<ellipse cx="150" cy="190" rx="110" ry="11" fill="#6fb6e8" opacity=".7"/><path d="M40 160H82L78 196H44Z" fill="#4aa3d9" stroke="${INK}" stroke-width="3" transform="rotate(-18 60 180)"/>`+
+    `<rect x="335" y="140" width="60" height="52" fill="#7a5a3a" stroke="${INK}" stroke-width="3"/>`+
+    guard(300,96,"aim",{s:.9,flip:true,face:"angry"})+
+    `<g stroke="${INK}" stroke-width="2"><rect x="190" y="125" width="76" height="7" rx="2" fill="#6b6f7a"/><path d="M262 124L296 136L290 146L262 136Z" fill="#7a4a22"/></g>`+
+    `<text x="330" y="54" font-size="34">💢</text><text x="200" y="36" text-anchor="middle" font-family="Bangers,cursive" font-size="34" fill="#ff3b4f" stroke="${INK}" stroke-width="2" paint-order="stroke">WHO MOPS UNDER A CHAIR?!</text>`+
+    nib(95,100,"scared",{s:.9,face:"scared"}),
+    "The furious guard aims a shotgun at Nib while Nib freezes with hands up"),
+
+  kickAction:()=>wrap(
+    `<defs><radialGradient id="gk" cx="50%" cy="50%" r="75%"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#ff5a36"/></radialGradient></defs><rect width="400" height="220" fill="url(#gk)"/>`+
+    [...Array(18)].map((_,i)=>{const a=i*20*Math.PI/180;return `<line x1="${200+Math.cos(a)*40}" y1="${110+Math.sin(a)*30}" x2="${200+Math.cos(a)*260}" y2="${110+Math.sin(a)*190}" stroke="#fff" stroke-width="${i%2?2:5}" opacity=".5"/>`}).join("")+
+    nib(150,92,"kick",{s:1.05,face:"happy"})+
+    `<text x="200" y="40" text-anchor="middle" font-family="Bangers,cursive" font-size="46" fill="#fff" stroke="#7a1d0c" stroke-width="3" paint-order="stroke">FALCON KICK!</text>`,
+    "Nib performs a Falcon Kick")
+};
+
+/* ------------------------------------------------------------------
+   Option icons (44x44)
+------------------------------------------------------------------- */
+const IC="#eef2ff";
+const ik=(inner,c=IC)=>`<svg viewBox="0 0 44 44" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+const sparkle=(x,y,r)=>`<path d="M${x} ${y-r}Q${x} ${y} ${x+r} ${y}Q${x} ${y} ${x} ${y+r}Q${x} ${y} ${x-r} ${y}Q${x} ${y} ${x} ${y-r}Z" fill="#ffd23f" stroke="#ffd23f" stroke-width="1"/>`;
+const ICONS={
+  vent:()=>ik(`<rect x="6" y="8" width="32" height="28" rx="3"/><path d="M11 16H33M11 23H33M11 30H33"/>`),
+  mop:()=>ik(`<path d="M30 5L17 30"/><path d="M9 32H25L23 40H7Z" fill="#4aa3d9" stroke="${IC}"/>`),
+  kick:()=>ik(`<path d="M6 8L14 22L30 22"/><circle cx="33" cy="22" r="4.5" fill="#ff5a36" stroke="#ffb199"/><path d="M38 12L35 17M41 20L38 21M38 30L35 27" stroke="#ffb020"/><path d="M5 20Q10 14 15 18" stroke="#ffb199"/>`,"#ffd9c9"),
+  glitter:()=>ik(`${sparkle(15,15,9)}${sparkle(31,10,5)}${sparkle(30,29,8)}${sparkle(11,34,4)}`),
+  limbo:()=>ik(`<path d="M4 14H40" stroke="#ff3b4f"/><circle cx="12" cy="27" r="4"/><path d="M15 30L25 34L33 40M25 34L30 28"/>`),
+  badge:()=>ik(`<rect x="6" y="10" width="32" height="24" rx="3"/><circle cx="16" cy="21" r="4"/><path d="M24 18H33M24 25H31M11 30H21"/>`),
+  code:()=>ik([0,1,2].map(r=>[0,1,2].map(c=>`<circle cx="${13+c*9}" cy="${13+r*9}" r="2.4" fill="${IC}"/>`).join("")).join("")+`<path d="M6 36H38"/>`),
+  spoon:()=>ik(`<path d="M12 38L20 24L26 26"/><ellipse cx="30" cy="16" rx="6" ry="9" transform="rotate(30 30 16)"/>`),
+  airship:()=>ik(`<ellipse cx="22" cy="17" rx="16" ry="9" fill="#e8303a" stroke="#ffb3ba"/><rect x="16" y="29" width="12" height="7" rx="2"/><path d="M6 17L2 11M6 17L2 23"/>`),
+  rocketicon:()=>ik(`<path d="M22 4C31 12 31 24 28 32H16C13 24 13 12 22 4Z"/><circle cx="22" cy="17" r="3.5"/><path d="M16 32L10 39L16 36M28 32L34 39L28 36"/>`),
+  hat:()=>ik(`<path d="M13 26V16Q22 6 31 16V26"/><path d="M8 30H36M10 26H34"/>`),
+  chat:()=>ik(`<path d="M7 9H37V28H22L14 36V28H7Z"/><path d="M14 16H30M14 22H26"/>`),
+  museumicon:()=>ik(`<path d="M6 16L22 6L38 16Z"/><path d="M10 18V34M18 18V34M26 18V34M34 18V34M6 37H38"/>`),
+  crate:()=>ik(`<rect x="7" y="10" width="30" height="26"/><path d="M7 19H37M7 28H37M7 10L37 36M37 10L7 36"/>`),
+  wrench:()=>ik(`<path d="M30 8A8 8 0 1 0 36 14L28 20L24 16L30 8Z"/><path d="M26 18L10 36" stroke-width="5"/>`),
+  spacewalk:()=>ik(`<circle cx="26" cy="14" r="5"/><path d="M26 19V30M26 23L16 28M26 23L36 20M26 30L19 38M26 30L33 37"/><path d="M4 10H12M6 18H10" stroke="#9fb0d9"/>`),
+  suit:()=>ik(`<circle cx="22" cy="12" r="8" fill="#8fe3ff" fill-opacity=".35"/><rect x="12" y="21" width="20" height="16" rx="5"/><path d="M12 25L6 33M32 25L38 33"/>`),
+  ladder:()=>ik(`<path d="M13 5V39M31 5V39M13 12H31M13 20H31M13 28H31M13 36H31"/>`),
+  hook:()=>ik(`<path d="M22 4V24"/><path d="M22 24Q22 36 12 34M22 24Q22 36 32 34" /><path d="M12 34L8 30M32 34L36 30"/>`),
+  button:()=>ik(`<rect x="6" y="28" width="32" height="10" rx="3"/><circle cx="22" cy="20" r="11" fill="#e63946" stroke="#ffb3ba"/>`),
+  hatch:()=>ik(`<circle cx="22" cy="22" r="16"/><circle cx="22" cy="22" r="9"/><path d="M22 6V13M22 31V38M6 22H13M31 22H38"/>`),
+  joystick:()=>ik(`<path d="M22 8V26"/><circle cx="22" cy="8" r="5" fill="#e8303a" stroke="#ffb3ba"/><rect x="8" y="26" width="28" height="12" rx="4"/>`),
+  gear:()=>ik(`<circle cx="22" cy="22" r="7"/><path d="M22 5V11M22 33V39M5 22H11M33 22H39M10 10L14 14M30 30L34 34M34 10L30 14M14 30L10 34"/>`),
+  dial:()=>ik(`<circle cx="22" cy="22" r="15"/><circle cx="22" cy="22" r="3" fill="${IC}"/><path d="M22 7V11M37 22H33M22 37V33M7 22H11M22 22L28 14"/>`)
+};
+
+/* ------------------------------------------------------------------
+   Story
+------------------------------------------------------------------- */
+const S = {};
+const N=(id,o)=>{S[id]=o;};
+const E=(id,game,scene,label,quip,extra={})=>{S[id]={end:label==="WIN"?"win":"fail",game,scene,label,quip,...extra};};
+
+/* =============== Game 1: The Moonstone Job =============== */
+N("m_start",{game:"museum",title:"Gloomsby Museum, 11:47 PM",scene:"m_start",route:"The Moonstone Job",
+  text:"You're Nib, a very small thief after the Moonstone. The front door is locked, but an air vent is open and the night janitor's mop bucket is sitting unattended.",
+  choices:[
+    {label:"Crawl through the air vent",ico:"vent",to:"m_vent",note:"The vent is roomy. Suspiciously roomy."},
+    {label:"Pose as the night janitor",ico:"mop",to:"m_janitor",note:"The mop bucket squeaks with total confidence."},
+    {label:"Falcon Kick the front door",ico:"kick",to:"kick_door",kick:true}]});
+N("m_vent",{game:"museum",title:"The Hall of Lasers",scene:"vent",route:"Air vent path",
+  text:"The vent drops you into a long hall criss-crossed with red beams. The vault glows at the far end. Dust floats in the air, which is the only reason you can see the beams at all.",
+  choices:[
+    {label:"Throw glitter to map the beams",ico:"glitter",to:"win_glitter"},
+    {label:"Limbo under them",ico:"limbo",to:"fail_limbo"},
+    {label:"Falcon Kick the lasers",ico:"kick",to:"kick_lasers",kick:true}]});
+N("m_janitor",{game:"museum",title:"The Night Guard",scene:"janitor",route:"Janitor path",
+  text:"You wheel a mop bucket in like you own the place. The guard squints at you. “You're not Dennis.”",
+  choices:[
+    {label:"Flash a badge: “Very Important Plumber”",ico:"badge",to:"m_vault",note:"“Plumber, right. Pipes.” He waves you through."},
+    {label:"Mop right under his chair",ico:"mop",to:"fail_mop"},
+    {label:"Falcon Kick the guard",ico:"kick",to:"kick_guard",kick:true}]});
+N("m_vault",{game:"museum",title:"The Vault",scene:"vault",route:"Janitor path",
+  text:"A big round door, a dial, a small keypad, and a sticky note that says DON'T FORGET THE CODE.",
+  choices:[
+    {label:"Try the code 1-2-3-4",ico:"code",to:"win_code"},
+    {label:"Pry it open with a spoon",ico:"spoon",to:"fail_spoon"},
+    {label:"Falcon Kick the safe",ico:"kick",to:"kick_safe",kick:true}]});
+
+E("win_glitter","museum","win_glitter","WIN","The glitter shows every beam and you tiptoe to the vault. Click… click… clunk. The Moonstone is yours.");
+E("fail_limbo","museum","limbo","FAIL","Your back had other plans. The alarms did not.");
+E("win_code","museum","win_code","WIN","1-2-3-4. The curator is not a creative person. The Moonstone is yours.");
+E("fail_spoon","museum","spoon","FAIL","The spoon bends. Your confidence bends. The alarm, sadly, does not.");
+E("fail_mop","museum","mop_angry","FAIL","The guard goes from sleepy to furious in half a second, and a shotgun appears from behind the desk. You decide the floor can wait and leave through the nearest window.");
+E("kick_door","museum","k_door","FAIL","The door stops being a door. So does the museum. A white light, a tidy circle of glass, and one very confused pigeon.",{kickFail:true});
+E("kick_lasers","museum","k_lasers","FAIL","The beams bounce off your boot, slice the museum in half and keep going. The moon now has a small notch in it.",{kickFail:true});
+E("kick_guard","museum","k_guard","FAIL","The guard enters orbit. He waves. His crossword goes with him.",{kickFail:true});
+E("kick_safe","museum","k_safe","FAIL","The safe goes through the floor, the crust and the whole planet, and pops out the far side. The Moonstone is now near Perth. Nobody finds it, including you.",{kickFail:true});
+
+/* =============== Game 2: The Airship =============== */
+N("a_start",{game:"airship",title:"The Rooftop Airship",scene:"roof",route:"The Airship",
+  text:"A red airship is docked on a museum roof while its crew eats dinner. Today's plan: fly it away. A rope ladder dangles from the gondola, and a grappling hook sits on the rail.",
+  choices:[
+    {label:"Climb the rope ladder",ico:"ladder",to:"a_deck",note:"You climb aboard. The ladder is fine. You are fine."},
+    {label:"Fire the grappling hook",ico:"hook",to:"a_hold",note:"The hook bites the hull and swings you into the cargo hold. Show-off."},
+    {label:"Falcon Kick the airship",ico:"kick",to:"kick_airship",kick:true}]});
+N("a_deck",{game:"airship",title:"The Airship Deck",scene:"deck",route:"Ladder path",
+  text:"The captain snores at the wheel. Through the window, the museum shrinks below you. This is your chance.",
+  choices:[
+    {label:"Swap hats with the captain",ico:"hat",to:"fail_hat"},
+    {label:"Ask nicely to borrow the airship",ico:"chat",to:"win_ask"},
+    {label:"Falcon Kick the steering wheel",ico:"kick",to:"kick_deck",kick:true}]});
+N("a_hold",{game:"airship",title:"The Cargo Hold",scene:"hold",route:"Grappling hook path",
+  text:"An engineer hums beside a huge engine. A wooden crate in the corner rattles and thumps. Nobody has mentioned the crate.",
+  choices:[
+    {label:"Open the rattling crate",ico:"crate",to:"fail_crate"},
+    {label:"Offer to help the engineer",ico:"wrench",to:"win_engineer"},
+    {label:"Falcon Kick the engine",ico:"kick",to:"kick_hold",kick:true}]});
+
+E("fail_hat","airship","deck_caught","FAIL","The captain wakes up halfway through the hat swap. You leave the airship by the window. The hat stays on his head.");
+E("win_ask","airship","win_air","WIN","The captain is so charmed by your manners that he lends you the airship, a map and a sandwich.");
+E("fail_crate","airship","crate_fail","FAIL","The crate was full of geese. Very angry geese. They are still chasing you.");
+E("win_engineer","airship","win_hold","WIN","The engineer is so happy for the help that he hands you the keys, a wrench and a thermos. The airship is yours.");
+E("kick_airship","airship","k_airship","FAIL","The airship does not survive the kick. It does, however, put on a lovely fireworks show over Gloomsby.",{kickFail:true});
+E("kick_deck","airship","k_deck","FAIL","The wheel spins so fast the airship unscrews itself from the sky and drills into the clouds. The captain is still asleep.",{kickFail:true});
+E("kick_hold","airship","k_hold","FAIL","The engine takes the kick personally. Then it takes the roof, the clouds and a significant portion of the sky.",{kickFail:true});
+
+/* =============== Game 3: The Spaceship =============== */
+N("s_start",{game:"space",title:"The Launch Pad",scene:"pad",route:"The Spaceship",
+  text:"A gleaming rocket waits by the launch tower. The rumour says the real Moonstone is just lying on the Moon, unguarded. Time to borrow a rocket.",
+  choices:[
+    {label:"Hit the big launch button",ico:"button",to:"s_cockpit",note:"3… 2… 1… liftoff. Smooth as butter."},
+    {label:"Squeeze through the hatch",ico:"hatch",to:"s_airlock",note:"You slide through the hatch like you were born for it."},
+    {label:"Falcon Kick the rocket",ico:"kick",to:"kick_rocket",kick:true}]});
+N("s_cockpit",{game:"space",title:"The Cockpit",scene:"cockpit",route:"Launch button path",
+  text:"Stars everywhere, and the Moon filling the window. One joystick, one autopilot switch, and a big red button labelled DO NOT KICK.",
+  choices:[
+    {label:"Fly it by hand",ico:"joystick",to:"fail_manual"},
+    {label:"Flip on autopilot",ico:"gear",to:"win_auto"},
+    {label:"Falcon Kick the engine",ico:"kick",to:"kick_engine",kick:true}]});
+N("s_airlock",{game:"space",title:"The Airlock",scene:"airlock",route:"Hatch path",
+  text:"A tiny chamber with a round outer door and a locker of space suits. The Moon hangs outside, very close and very quiet.",
+  choices:[
+    {label:"Take a spacewalk, no suit needed",ico:"spacewalk",to:"fail_spacewalk"},
+    {label:"Put on a space suit first",ico:"suit",to:"win_suit"},
+    {label:"Falcon Kick the hatch",ico:"kick",to:"kick_airlock",kick:true}]});
+
+E("fail_manual","space","moon_empty","FAIL","You fly beautifully all the way to the Moon. The Moonstone isn't here. It was only a rumour. The only thing up here is a very smug rock.");
+E("win_auto","space","moon","WIN","Autopilot lands so gently the Moon barely notices. You pocket the Moonstone and leave a polite note.");
+E("fail_spacewalk","space","spacewalk","FAIL","No suit, no problem, said nobody. You float politely away. The rocket waves.");
+E("win_suit","space","win_suit","WIN","Suit on, helmet sealed, you hop out onto the Moon and pocket the Moonstone. One small step for a very small thief.");
+E("kick_rocket","space","k_rocket","FAIL","The rocket leaves without you and beats you to the Moon. Nose first. It's still there.",{kickFail:true});
+E("kick_engine","space","k_engine","FAIL","The ship shoots past the Moon, past Saturn and out the far side of the galaxy. Nib sends a postcard. It never arrives.",{kickFail:true});
+E("kick_airlock","space","k_airlock","FAIL","The hatch leaves the ship, and so do you. The hatch lands in Perth. You are still going.",{kickFail:true});
+
+/* =============== Games menu + engine =============== */
+const GAMES = {
+  museum:{title:"The Moonstone Job", blurb:"Sneak into the museum", start:"m_start", ico:"museumicon"},
+  airship:{title:"The Airship", blurb:"Steal the red airship", start:"a_start", ico:"airship"},
+  space:{title:"The Spaceship", blurb:"Rocket to the Moon", start:"s_start", ico:"rocketicon"}
+};
+const endsOf = g => Object.keys(S).filter(k => S[k].end && S[k].game===g);
+const kicksOf = g => endsOf(g).filter(k => S[k].kickFail);
+const KEY = "moonstone-job-v6";
+
+let found = new Set();
+try { found = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch(e){}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify([...found])); }catch(e){} }
+
+let current = "menu", retryScene = "menu", pendingNote = "";
+const card = document.getElementById("card");
+const tally = document.getElementById("tally");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cnt = (arr) => arr.filter(k => found.has(k)).length;
+
+function renderTally(){
+  if(current==="menu"){
+    const all = Object.keys(GAMES).flatMap(endsOf);
+    tally.innerHTML = `Endings <b>${cnt(all)}/${all.length}</b>`;
+  } else {
+    const g = S[current].game;
+    tally.innerHTML = `Endings <b>${cnt(endsOf(g))}/${endsOf(g).length}</b><br>Falcon Kicks <b>${cnt(kicksOf(g))}/${kicksOf(g).length}</b>`;
+  }
+}
+
+function render(){
+  renderTally();
+  if(current==="menu"){
+    card.innerHTML = `
+      <div class="art" id="art">${SC.menu()}</div>
+      <div class="body">
+        <h2 class="scene-title">Choose your game</h2>
+        <p class="text">Three separate games, and every choice in each one has its own ending. Falcon Kick is always on the menu.</p>
+        <div class="choices">
+          ${Object.entries(GAMES).map(([g,v])=>`<button class="choice" data-g="${g}" type="button"><span class="ico">${ICONS[v.ico]()}</span><span>${esc(v.title)}</span><small>${esc(v.blurb)} · ${cnt(endsOf(g))}/${endsOf(g).length}</small></button>`).join("")}
+        </div>
+      </div>`;
+    card.querySelectorAll(".choice").forEach(b => b.onclick = () => go(GAMES[b.dataset.g].start));
+    return;
+  }
+  const n = S[current]; const note = pendingNote; pendingNote = "";
+  if(n.end){
+    card.innerHTML = `
+      <div class="art" id="art">${SC[n.scene]()}</div>
+      <div class="body">
+        <div class="end-label ${n.end}">${n.label}</div>
+        <p class="quip">${esc(n.quip)}</p>
+        <div class="endbar">
+          <button class="pill primary" id="retry" type="button">Retry</button>
+          <button class="pill" id="menu" type="button">Start over</button>
+          <button class="pill" id="games" type="button">All games</button>
+        </div>
+      </div>`;
+    document.getElementById("retry").onclick = () => go(retryScene);
+    document.getElementById("menu").onclick = () => go(GAMES[n.game].start);
+    document.getElementById("games").onclick = () => go("menu");
+  } else {
+    card.innerHTML = `
+      <div class="art" id="art">${SC[n.scene]()}</div>
+      <div class="body">
+        ${note?`<div class="note">✔ PASS · ${esc(note)}</div>`:""}
+        <div class="route">${esc(n.route||"")}</div>
+        <h2 class="scene-title">${esc(n.title)}</h2>
+        <p class="text">${esc(n.text)}</p>
+        <div class="choices">
+          ${n.choices.map((c,i)=>`<button class="choice ${c.kick?'kick':''}" data-i="${i}" type="button"><span class="ico">${ICONS[c.ico]()}</span><span>${esc(c.label)}</span></button>`).join("")}
+        </div>
+      </div>`;
+    card.querySelectorAll(".choice").forEach(b => b.onclick = () => choose(n.choices[+b.dataset.i]));
+  }
+}
+
+function go(id){
+  current = id;
+  document.body.classList.remove("kicking");
+  if(id!=="menu" && S[id].end){ found.add(id); save(); }
+  render();
+}
+
+function choose(c){
+  if(S[c.to].end) retryScene = current;
+  pendingNote = c.note || "";
+  if(c.kick && !reduce){
+    document.getElementById("art").innerHTML = SC.kickAction();
+    card.querySelectorAll(".choice").forEach(b => b.disabled = true);
+    document.body.classList.add("kicking");
+    setTimeout(() => {
+      go(c.to);
+      document.body.classList.add("fadein");
+      setTimeout(() => document.body.classList.remove("fadein"), 950);
+    }, 950);
+  } else {
+    go(c.to);
+  }
+}
+
+document.getElementById("reset").onclick = () => { found = new Set(); save(); retryScene = "menu"; go("menu"); };
+
+render();
+</script>
+</body>
+</html>

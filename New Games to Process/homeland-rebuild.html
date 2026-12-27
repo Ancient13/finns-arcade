@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Rebuild the Homeland - Finn's Arcade</title>
+<style>
+  body {
+    margin: 0;
+    background: #0c0f14;
+    color: #e8e2d0;
+    font-family: Georgia, 'Times New Roman', serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+  h1 {
+    margin: 4px 0 2px 0;
+    font-size: 26px;
+    letter-spacing: 1px;
+    color: #e8c468;
+    text-shadow: 0 0 8px rgba(232,196,104,0.4);
+  }
+  #subtitle {
+    margin: 0 0 12px 0;
+    font-size: 13px;
+    color: #9aa5b1;
+  }
+  #game {
+    display: flex;
+    gap: 14px;
+  }
+  #canvasWrap {
+    position: relative;
+    border: 3px solid #3d3320;
+    border-radius: 6px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+    background: #111820;
+  }
+  #log {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6px 10px;
+    background: rgba(10,12,16,0.75);
+    font-size: 13px;
+    color: #ffdd88;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    pointer-events: none;
+  }
+  #panel {
+    width: 260px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .box {
+    background: #171b22;
+    border: 1px solid #2c3340;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .statRow {
+    font-size: 14px;
+    padding: 2px 0;
+    display: flex;
+    justify-content: space-between;
+  }
+  .statBarOuter {
+    width: 100%;
+    height: 10px;
+    background: #2a2f38;
+    border-radius: 5px;
+    overflow: hidden;
+    margin: 4px 0 8px 0;
+  }
+  .statBarInner {
+    height: 100%;
+    background: linear-gradient(90deg, #6fae4a, #e8c468);
+    transition: width 0.4s ease;
+  }
+  #buildMenu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .buildBtn {
+    border: 1px solid #33394a;
+    border-radius: 5px;
+    padding: 6px 8px;
+    background: #1c212b;
+  }
+  .buildBtn.selected {
+    border-color: #e8c468;
+    background: #2a2417;
+  }
+  .buildBtn.disabled {
+    opacity: 0.45;
+  }
+  .buildBtn button {
+    width: 100%;
+    padding: 6px;
+    background: #33394a;
+    color: #e8e2d0;
+    border: none;
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .buildBtn button:disabled {
+    cursor: not-allowed;
+  }
+  .buildDesc {
+    font-size: 11px;
+    color: #9aa5b1;
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+  #helpBox {
+    font-size: 12px;
+    color: #9aa5b1;
+    line-height: 1.5;
+  }
+  #cancelBtn {
+    margin-top: 4px;
+    width: 100%;
+    padding: 6px;
+    background: #4a2323;
+    color: #e8e2d0;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  #winScreen {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(5,6,9,0.88);
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+  }
+  #winCard {
+    background: #171b22;
+    border: 2px solid #e8c468;
+    border-radius: 10px;
+    padding: 28px 34px;
+    text-align: center;
+    max-width: 360px;
+  }
+  #winCard h2 {
+    color: #e8c468;
+    margin-top: 0;
+  }
+  #winSummary {
+    font-size: 14px;
+    line-height: 1.6;
+    margin: 14px 0;
+  }
+  #winCard button {
+    padding: 8px 18px;
+    background: #6fae4a;
+    color: #0c0f14;
+    border: none;
+    border-radius: 5px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<h1>Rebuild the Homeland</h1>
+<div id="subtitle">Walk into trees and rocks to gather. Clear the rubble. Raise the village from the ruins.</div>
+<div id="game">
+  <div id="canvasWrap">
+    <canvas id="canvas" width="784" height="560" onclick="onCanvasClick(event)"></canvas>
+    <div id="log"></div>
+  </div>
+  <div id="panel">
+    <div class="box" id="stats"></div>
+    <div class="box">
+      <div id="buildMenu"></div>
+      <button id="cancelBtn" onclick="cancelBuild()">Cancel Build Mode</button>
+    </div>
+    <div class="box" id="helpBox">
+      Move / gather: WASD or Arrow Keys<br>
+      Bump into a tree or rock to collect it.<br>
+      Bump rubble to clear it, ruins for a one-time salvage bonus.<br>
+      Pick a building below, then click a cleared tile near you to place it.<br>
+      Press Escape to cancel building.
+    </div>
+  </div>
+</div>
+
+<div id="winScreen">
+  <div id="winCard">
+    <h2>Homeland Restored</h2>
+    <div id="winSummary"></div>
+    <button onclick="location.reload()">Play Again</button>
+  </div>
+</div>
+
+<script>
+var canvas, ctx;
+var TILE = 28;
+var COLS = 28;
+var ROWS = 20;
+var map = [];
+var revealed = [];
+var player = { col: 14, row: 10 };
+var lastMoveTime = 0;
+var resources = { wood: 25, stone: 15, food: 20, gold: 5 };
+var counts = { house: 0, farm: 0, well: 0, workshop: 0, watchtower: 0, hall: 0 };
+var population = 0;
+var restoration = 0;
+var day = 1;
+var buildMode = null;
+var gameWon = false;
+var messageTimeout = null;
+
+var BUILD_TYPES = {
+  house: { name: "House", cost: { wood: 15, stone: 5, food: 0, gold: 0 }, unlock: 0, desc: "Adds a villager to your population." },
+  farm: { name: "Farm", cost: { wood: 10, stone: 0, food: 0, gold: 0 }, unlock: 0, desc: "Produces food automatically over time." },
+  well: { name: "Well", cost: { wood: 0, stone: 8, food: 0, gold: 0 }, unlock: 0, desc: "Produces food and a trickle of gold." },
+  workshop: { name: "Workshop", cost: { wood: 20, stone: 15, food: 0, gold: 0 }, unlock: 25, desc: "Doubles resources gathered from trees and rocks. (build once)" },
+  watchtower: { name: "Watchtower", cost: { wood: 10, stone: 25, food: 0, gold: 0 }, unlock: 50, desc: "Reveals a much wider area of the map. (build once)" },
+  hall: { name: "Grand Hall", cost: { wood: 50, stone: 50, food: 0, gold: 30 }, unlock: 75, desc: "The final structure. Completes the restoration. (build once)" }
+};
+var BUILD_ORDER = ["house", "farm", "well", "workshop", "watchtower", "hall"];
+
+function generateMap() {
+  map = [];
+  revealed = [];
+  var r, c;
+  for (r = 0; r < ROWS; r++) {
+    var row = [];
+    var rowRev = [];
+    for (c = 0; c < COLS; c++) {
+      var t = "grass";
+      var distFromCenter = Math.abs(c - player.col) + Math.abs(r - player.row);
+      if (distFromCenter > 3) {
+        var rnd = Math.random();
+        if (rnd < 0.12) { t = "forest"; }
+        else if (rnd < 0.20) { t = "rock"; }
+        else if (rnd < 0.23) { t = "ruins"; }
+        else if (rnd < 0.45) { t = "rubble"; }
+        else { t = "grass"; }
+      }
+      var hitsStart = 0;
+      if (t === "rubble") { hitsStart = 1; }
+      if (t === "ruins") { hitsStart = 1; }
+      row.push({ type: t, hits: hitsStart, building: null });
+      rowRev.push(false);
+    }
+    map.push(row);
+    revealed.push(rowRev);
+  }
+  placeLake();
+}
+
+function placeLake() {
+  var lr = 2 + Math.floor(Math.random() * 4);
+  var lc = 3 + Math.floor(Math.random() * 8);
+  var dr, dc;
+  for (dr = -1; dr <= 1; dr++) {
+    for (dc = -2; dc <= 2; dc++) {
+      var rr = lr + dr;
+      var cc = lc + dc;
+      if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS) {
+        var distFromPlayer = Math.abs(cc - player.col) + Math.abs(rr - player.row);
+        if (distFromPlayer > 4 && Math.random() < 0.7) {
+          map[rr][cc].type = "water";
+          map[rr][cc].hits = 0;
+        }
+      }
+    }
+  }
+}
+
+function revealAround() {
+  var radius = 4;
+  if (counts.watchtower >= 1) { radius = 7; }
+  var r, c;
+  for (r = 0; r < ROWS; r++) {
+    for (c = 0; c < COLS; c++) {
+      var dist = Math.abs(r - player.row) + Math.abs(c - player.col);
+      if (dist <= radius) { revealed[r][c] = true; }
+    }
+  }
+}
+
+function attemptMove(dcol, drow) {
+  if (gameWon) { return; }
+  var now = Date.now();
+  if (now - lastMoveTime < 140) { return; }
+  var ncol = player.col + dcol;
+  var nrow = player.row + drow;
+  if (ncol < 0 || ncol >= COLS || nrow < 0 || nrow >= ROWS) { return; }
+  lastMoveTime = now;
+  var tile = map[nrow][ncol];
+  var amt;
+  if (tile.type === "water") {
+    showMessage("The lake blocks your path.");
+  } else if (tile.type === "forest") {
+    amt = counts.workshop >= 1 ? 2 : 1;
+    resources.wood += amt;
+    showMessage("+" + amt + " wood");
+  } else if (tile.type === "rock") {
+    amt = counts.workshop >= 1 ? 2 : 1;
+    resources.stone += amt;
+    showMessage("+" + amt + " stone");
+  } else if (tile.type === "rubble") {
+    tile.hits -= 1;
+    if (tile.hits <= 0) {
+      tile.type = "grass";
+      showMessage("Cleared the rubble.");
+    } else {
+      showMessage("Clearing rubble...");
+    }
+  } else if (tile.type === "ruins") {
+    resources.wood += 10;
+    resources.stone += 10;
+    resources.gold += 15;
+    tile.type = "grass";
+    showMessage("Salvaged the ruins! +10 wood, +10 stone, +15 gold");
+  } else {
+    player.col = ncol;
+    player.row = nrow;
+  }
+  revealAround();
+  updateStatsUI();
+}
+
+function canAfford(cost) {
+  var k;
+  for (k in cost) {
+    if (resources[k] < cost[k]) { return false; }
+  }
+  return true;
+}
+
+function payCost(cost) {
+  var k;
+  for (k in cost) {
+    resources[k] -= cost[k];
+  }
+}
+
+function costToString(cost) {
+  var parts = [];
+  var k;
+  for (k in cost) {
+    if (cost[k] > 0) { parts.push(cost[k] + " " + k); }
+  }
+  if (parts.length === 0) { return "free"; }
+  return parts.join(", ");
+}
+
+function selectBuild(type) {
+  if (gameWon) { return; }
+  var def = BUILD_TYPES[type];
+  var locked = def.unlock > restoration;
+  var maxed = (type === "workshop" || type === "watchtower" || type === "hall") && counts[type] >= 1;
+  if (locked || maxed) { return; }
+  if (buildMode === type) { buildMode = null; } else { buildMode = type; }
+  renderBuildMenu();
+}
+
+function cancelBuild() {
+  buildMode = null;
+  renderBuildMenu();
+}
+
+function onCanvasClick(e) {
+  if (!buildMode) { return; }
+  var rect = canvas.getBoundingClientRect();
+  var x = e.clientX - rect.left;
+  var y = e.clientY - rect.top;
+  var c = Math.floor(x / TILE);
+  var r = Math.floor(y / TILE);
+  tryBuild(r, c);
+}
+
+function tryBuild(r, c) {
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) { return; }
+  if (!revealed[r][c]) { showMessage("You haven't explored there yet."); return; }
+  var tile = map[r][c];
+  if (tile.type !== "grass") { showMessage("Can't build there - clear the area first."); return; }
+  if (tile.building) { showMessage("Something is already built there."); return; }
+  var distC = Math.abs(c - player.col);
+  var distR = Math.abs(r - player.row);
+  if (Math.max(distC, distR) > 2) { showMessage("Too far away - move closer."); return; }
+  var def = BUILD_TYPES[buildMode];
+  if (def.unlock > restoration) { showMessage("Not unlocked yet."); return; }
+  var maxed = (buildMode === "workshop" || buildMode === "watchtower" || buildMode === "hall") && counts[buildMode] >= 1;
+  if (maxed) { showMessage("Already built."); return; }
+  if (!canAfford(def.cost)) { showMessage("Not enough resources."); return; }
+  payCost(def.cost);
+  tile.building = buildMode;
+  counts[buildMode] = counts[buildMode] + 1;
+  recomputeRestoration();
+  showMessage("Built: " + def.name);
+  buildMode = null;
+  renderBuildMenu();
+  updateStatsUI();
+}
+
+function recomputeRestoration() {
+  var raw = counts.house * 4 + counts.farm * 4 + counts.well * 3 + counts.workshop * 10 + counts.watchtower * 15 + counts.hall * 40;
+  restoration = Math.min(100, raw);
+  population = counts.house;
+  if (counts.hall >= 1 && !gameWon) { triggerWin(); }
+}
+
+function tick() {
+  if (gameWon) { return; }
+  resources.food += counts.farm * 2 + counts.well * 1;
+  resources.gold += counts.well * 1 + Math.floor(population / 2);
+  updateStatsUI();
+}
+
+function showMessage(text) {
+  var log = document.getElementById("log");
+  log.textContent = text;
+  log.style.opacity = "1";
+  if (messageTimeout) { clearTimeout(messageTimeout); }
+  messageTimeout = setTimeout(function () { log.style.opacity = "0"; }, 2000);
+}
+
+function updateStatsUI() {
+  var html = "";
+  html += '<div class="statRow"><span>Day</span><span>' + day + "</span></div>";
+  html += '<div class="statRow"><span>Restoration</span><span>' + restoration + "%</span></div>";
+  html += '<div class="statBarOuter"><div class="statBarInner" style="width:' + restoration + '%"></div></div>';
+  html += '<div class="statRow"><span>Population</span><span>' + population + "</span></div>";
+  html += '<div class="statRow"><span>Wood</span><span>' + resources.wood + "</span></div>";
+  html += '<div class="statRow"><span>Stone</span><span>' + resources.stone + "</span></div>";
+  html += '<div class="statRow"><span>Food</span><span>' + resources.food + "</span></div>";
+  html += '<div class="statRow"><span>Gold</span><span>' + resources.gold + "</span></div>";
+  document.getElementById("stats").innerHTML = html;
+}
+
+function renderBuildMenu() {
+  var html = "";
+  var i;
+  for (i = 0; i < BUILD_ORDER.length; i++) {
+    var key = BUILD_ORDER[i];
+    var def = BUILD_TYPES[key];
+    var locked = def.unlock > restoration;
+    var maxed = (key === "workshop" || key === "watchtower" || key === "hall") && counts[key] >= 1;
+    var costStr = costToString(def.cost);
+    var cls = "buildBtn";
+    if (buildMode === key) { cls += " selected"; }
+    if (locked || maxed) { cls += " disabled"; }
+    html += '<div class="' + cls + '">';
+    html += '<button onclick="selectBuild(\'' + key + '\')"' + ((locked || maxed) ? " disabled" : "") + ">" + def.name + "</button>";
+    html += '<div class="buildDesc">' + def.desc + "<br>Cost: " + costStr;
+    if (locked) { html += "<br>Unlocks at " + def.unlock + "% restoration"; }
+    if (maxed) { html += "<br>(already built)"; }
+    html += "</div></div>";
+  }
+  document.getElementById("buildMenu").innerHTML = html;
+}
+
+function triggerWin() {
+  gameWon = true;
+  restoration = 100;
+  document.getElementById("winScreen").style.display = "flex";
+  var summary = document.getElementById("winSummary");
+  summary.innerHTML = "Day " + day + "<br>Houses: " + counts.house + "<br>Farms: " + counts.farm + "<br>Wells: " + counts.well + "<br>Population: " + population + "<br><br>Your people have a home again.";
+  updateStatsUI();
+}
+
+function tileColor(type) {
+  if (type === "grass") { return "#3a6b35"; }
+  if (type === "forest") { return "#1f4d2b"; }
+  if (type === "rock") { return "#6b6b6b"; }
+  if (type === "rubble") { return "#7a5d4a"; }
+  if (type === "ruins") { return "#8a7550"; }
+  if (type === "water") { return "#2a5f8a"; }
+  return "#3a6b35";
+}
+
+function drawBuilding(type, x, y) {
+  var cx = x + TILE / 2;
+  var cy = y + TILE / 2;
+  if (type === "house") {
+    ctx.fillStyle = "#a1662f";
+    ctx.fillRect(x + 5, y + 12, TILE - 10, TILE - 16);
+    ctx.fillStyle = "#7a3b1e";
+    ctx.beginPath();
+    ctx.moveTo(x + 3, y + 12);
+    ctx.lineTo(cx, y + 2);
+    ctx.lineTo(x + TILE - 3, y + 12);
+    ctx.closePath();
+    ctx.fill();
+  } else if (type === "farm") {
+    ctx.fillStyle = "#c9a227";
+    ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+    ctx.strokeStyle = "#7a5d10";
+    ctx.lineWidth = 1;
+    var i;
+    var step = (TILE - 6) / 4;
+    for (i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + 3, y + 3 + i * step);
+      ctx.lineTo(x + TILE - 3, y + 3 + i * step);
+      ctx.stroke();
+    }
+  } else if (type === "well") {
+    ctx.fillStyle = "#5b5b5b";
+    ctx.beginPath();
+    ctx.arc(cx, cy, TILE / 2 - 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2a5f8a";
+    ctx.beginPath();
+    ctx.arc(cx, cy, TILE / 2 - 10, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === "workshop") {
+    ctx.fillStyle = "#b5651d";
+    ctx.fillRect(x + 4, y + 6, TILE - 8, TILE - 10);
+    ctx.fillStyle = "#ffcc66";
+    ctx.fillRect(x + TILE / 2 - 3, y + 9, 6, 6);
+  } else if (type === "watchtower") {
+    ctx.fillStyle = "#4a4a5a";
+    ctx.fillRect(x + TILE / 2 - 6, y + 2, 12, TILE - 4);
+    ctx.fillStyle = "#8a8aa0";
+    ctx.fillRect(x + TILE / 2 - 8, y + 2, 16, 5);
+  } else if (type === "hall") {
+    ctx.fillStyle = "#d4af37";
+    ctx.fillRect(x + 2, y + 8, TILE - 4, TILE - 10);
+    ctx.fillStyle = "#8a6d1f";
+    ctx.beginPath();
+    ctx.moveTo(x, y + 8);
+    ctx.lineTo(cx, y - 2);
+    ctx.lineTo(x + TILE, y + 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  var r, c;
+  for (r = 0; r < ROWS; r++) {
+    for (c = 0; c < COLS; c++) {
+      var x = c * TILE;
+      var y = r * TILE;
+      if (!revealed[r][c]) {
+        ctx.fillStyle = "#0d1218";
+        ctx.fillRect(x, y, TILE, TILE);
+        continue;
+      }
+      var tile = map[r][c];
+      ctx.fillStyle = tileColor(tile.type);
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.strokeStyle = "rgba(0,0,0,0.12)";
+      ctx.strokeRect(x, y, TILE, TILE);
+      if (tile.building) {
+        drawBuilding(tile.building, x, y);
+      }
+      if (buildMode && tile.type === "grass" && !tile.building) {
+        var distC = Math.abs(c - player.col);
+        var distR = Math.abs(r - player.row);
+        if (Math.max(distC, distR) <= 2) {
+          ctx.strokeStyle = "rgba(120,255,120,0.9)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
+        }
+      }
+    }
+  }
+  ctx.fillStyle = "#ffdd55";
+  ctx.beginPath();
+  ctx.arc(player.col * TILE + TILE / 2, player.row * TILE + TILE / 2, TILE / 2 - 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#7a5500";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function loop() {
+  render();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener("keydown", function (e) {
+  var k = e.key;
+  if (k === "ArrowUp" || k === "w" || k === "W") { attemptMove(0, -1); }
+  else if (k === "ArrowDown" || k === "s" || k === "S") { attemptMove(0, 1); }
+  else if (k === "ArrowLeft" || k === "a" || k === "A") { attemptMove(-1, 0); }
+  else if (k === "ArrowRight" || k === "d" || k === "D") { attemptMove(1, 0); }
+  else if (k === "Escape") { cancelBuild(); }
+});
+
+setInterval(tick, 3000);
+setInterval(function () { day = day + 1; updateStatsUI(); }, 30000);
+
+function init() {
+  canvas = document.getElementById("canvas");
+  ctx = canvas.getContext("2d");
+  generateMap();
+  revealAround();
+  recomputeRestoration();
+  renderBuildMenu();
+  updateStatsUI();
+  requestAnimationFrame(loop);
+}
+
+window.onload = init;
+</script>
+</body>
+</html>

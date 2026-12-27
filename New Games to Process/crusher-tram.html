@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Crusher Tram 3D 🚖🚊🚔</title>
+<meta name="claude:search" content="Crusher Tram 3D is a two-button arcade smash game in a 3D city street. A big tram sits on an elevated rail with a taxi arm and a police car arm hanging on chains. Robots, aliens and dinosaurs march in along three lanes and you smash them with the left taxi fist and right police fist before they reach the pillar. Emoji characters in a perspective 3D scene with a slowly swaying camera.">
+<style>
+html,body{margin:0;height:100%;background:#1b1f2a;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#wrap{position:fixed;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;background:#87ceeb}
+#stage canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none}
+#msg{position:absolute;left:0;right:0;top:40%;text-align:center;color:#fff;font:bold 20px system-ui,sans-serif;display:none;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage"><canvas id="gl" width="800" height="450"></canvas><canvas id="ui" width="800" height="450"></canvas><div id="msg"></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var msg = document.getElementById('msg');
+  if (typeof THREE === 'undefined') {
+    msg.style.display = 'block'; msg.textContent = 'Could not load the 3D engine. Please reload.';
+    return;
+  }
+  var glcv = document.getElementById('gl');
+  var ui = document.getElementById('ui');
+  var ctx = ui.getContext('2d');
+  var W = 800, H = 450;
+
+  /* game logic stays in the original pixel units; render maps them into 3D */
+  var CX = 400, GROUND = 360, RAIL_Y = 178;
+  var DANGER = 58, ARM_DX = 140, FIST_HALF = 78, FIST_SIZE = 84;
+  var ANCHOR_DX = 70, ANCHOR_Y = 138;
+  var REST_Y = 238, SLAM_Y = GROUND - FIST_SIZE * 0.5;
+  var EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  var LANES = [-1.7, 0, 1.7];
+  function X(px) { return (px - CX) / 50; }
+  function Y(py) { return (GROUND - py) / 50; }
+
+  /* ---------- three.js scene ---------- */
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: glcv, antialias: true });
+  } catch (e) {
+    msg.style.display = 'block'; msg.textContent = 'This device could not start 3D graphics (WebGL).';
+    return;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(W, H, false);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8fd0ff);
+  scene.fog = new THREE.Fog(0xcdeaff, 26, 70);
+  var camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 200);
+  camera.position.set(0, 5.2, 14.5);
+  camera.lookAt(0, 2.4, 0);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.6);
+  sun.position.set(6, 12, 8);
+  scene.add(sun);
+
+  var texCache = {};
+  function emojiTex(e) {
+    if (texCache[e]) { return texCache[e]; }
+    var c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    var g = c.getContext('2d');
+    g.font = '100px ' + EMOJI_FONT;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(e, 64, 68);
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 4;
+    texCache[e] = t;
+    return t;
+  }
+  var matCache = {};
+  function emojiMat(e) {
+    if (!matCache[e]) {
+      matCache[e] = new THREE.SpriteMaterial({ map: emojiTex(e), transparent: true, alphaTest: 0.04 });
+    }
+    return matCache[e];
+  }
+  function makeSprite(e, size, cy) {
+    var s = new THREE.Sprite(emojiMat(e));
+    s.center.set(0.5, cy === undefined ? 0.5 : cy);
+    s.scale.set(size, size, 1);
+    scene.add(s);
+    return s;
+  }
+
+  /* ground */
+  var grass = new THREE.Mesh(new THREE.PlaneGeometry(200, 120), new THREE.MeshLambertMaterial({ color: 0x6fbf5a }));
+  grass.rotation.x = -Math.PI / 2; grass.position.y = -0.02; scene.add(grass);
+  var road = new THREE.Mesh(new THREE.PlaneGeometry(200, 6.6), new THREE.MeshLambertMaterial({ color: 0x3d4350 }));
+  road.rotation.x = -Math.PI / 2; road.position.y = 0; scene.add(road);
+  var kerbMat = new THREE.MeshLambertMaterial({ color: 0xb9bfcc });
+  var k1 = new THREE.Mesh(new THREE.BoxGeometry(200, 0.15, 0.3), kerbMat); k1.position.set(0, 0.07, 3.45); scene.add(k1);
+  var k2 = new THREE.Mesh(new THREE.BoxGeometry(200, 0.15, 0.3), kerbMat); k2.position.set(0, 0.07, -3.45); scene.add(k2);
+  var dashMat = new THREE.MeshBasicMaterial({ color: 0xffe14d });
+  var dashes = [], i, d;
+  for (i = -14; i <= 14; i++) {
+    d = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.12), dashMat);
+    d.rotation.x = -Math.PI / 2; d.position.set(i * 2.4, 0.01, 0.85);
+    scene.add(d); dashes.push(d);
+    d = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.12), dashMat);
+    d.rotation.x = -Math.PI / 2; d.position.set(i * 2.4, 0.01, -0.85);
+    scene.add(d); dashes.push(d);
+  }
+
+  /* rail and pillar */
+  var steel = new THREE.MeshLambertMaterial({ color: 0x5a6272 });
+  var steelDark = new THREE.MeshLambertMaterial({ color: 0x434a58 });
+  var pillar = new THREE.Mesh(new THREE.BoxGeometry(0.96, 3.5, 1.1), steel);
+  pillar.position.set(0, 1.75, 0); scene.add(pillar);
+  var base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 1.7), steelDark);
+  base.position.set(0, 0.12, 0); scene.add(base);
+  var beam = new THREE.Mesh(new THREE.BoxGeometry(80, 0.3, 1.5), steelDark);
+  beam.position.set(0, 3.5, 0); scene.add(beam);
+  var stripe = new THREE.Mesh(new THREE.BoxGeometry(80, 0.06, 1.52), new THREE.MeshLambertMaterial({ color: 0xffd400 }));
+  stripe.position.set(0, 3.33, 0); scene.add(stripe);
+
+  /* target rings on the road where the fists land, and danger lines */
+  var ringMat = new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.8, side: THREE.DoubleSide });
+  var side;
+  for (side = -1; side <= 1; side += 2) {
+    var r = new THREE.Mesh(new THREE.RingGeometry(FIST_HALF / 50 - 0.1, FIST_HALF / 50, 48), ringMat);
+    r.rotation.x = -Math.PI / 2; r.position.set(side * ARM_DX / 50, 0.03, 0.4);
+    scene.add(r);
+    var dl = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 6.2),
+      new THREE.MeshBasicMaterial({ color: 0xff5050, transparent: true, opacity: 0.55 }));
+    dl.rotation.x = -Math.PI / 2; dl.position.set(side * DANGER / 50, 0.02, 0);
+    scene.add(dl);
+  }
+
+  /* city backdrop, clouds, sun */
+  var cityE = ['\uD83C\uDFE2', '\uD83C\uDFEC', '\uD83C\uDFED', '\uD83C\uDFD7\uFE0F', '\uD83C\uDFEB', '\uD83C\uDFE8', '\uD83C\uDFE2'];
+  for (i = 0; i < 16; i++) {
+    var bs = 4 + (i * 7 % 5) * 0.9;
+    var b = makeSprite(cityE[i % cityE.length], bs, 0.06);
+    b.position.set(-34 + i * 4.4 + (i % 3) * 0.6, 0, -9 - (i % 4) * 2.6);
+  }
+  for (i = 0; i < 7; i++) {
+    var hs = makeSprite('\uD83C\uDFD8\uFE0F', 3, 0.1);
+    hs.position.set(-18 + i * 6, 0, 6.5 + (i % 2) * 1.5);
+  }
+  var clouds = [];
+  for (i = 0; i < 6; i++) {
+    var cl = makeSprite('\u2601\uFE0F', 4 + (i % 3), 0.5);
+    cl.position.set(-30 + i * 11, 9 + (i % 3) * 1.5, -22);
+    clouds.push(cl);
+  }
+  var sunS = makeSprite('\u2600\uFE0F', 5, 0.5);
+  sunS.position.set(14, 12, -26);
+
+  /* the tram crusher and its arms */
+  var tramS = makeSprite('\uD83D\uDE8A', 4.2, 0.0);
+  tramS.position.set(0, 3.55, 0);
+  var boltS = makeSprite('\u26A1', 0.9, 0.5);
+  boltS.position.set(0.1, 8.0, 0);
+
+  var arms = [
+    { side: -1, e: '\uD83D\uDE96', st: 'idle', y: REST_Y, t: 0 },
+    { side: 1,  e: '\uD83D\uDE94', st: 'idle', y: REST_Y, t: 0 }
+  ];
+  var a;
+  for (i = 0; i < 2; i++) {
+    a = arms[i];
+    a.spr = makeSprite(a.e, 2.2, 0.5);
+    a.shadow = makeShadow(1.4);
+    a.chain = [];
+    var j;
+    for (j = 0; j < 14; j++) { a.chain.push(makeSprite('\uD83D\uDD17', 0.5, 0.5)); }
+    a.gear = makeSprite('\u2699\uFE0F', 0.7, 0.5);
+    a.boom = makeSprite('\uD83D\uDCA5', 1.6, 0.0);
+    a.boom.visible = false;
+  }
+
+  function makeShadow(r) {
+    var m = new THREE.Mesh(new THREE.CircleGeometry(r, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28 }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.04;
+    scene.add(m);
+    return m;
+  }
+
+  var waves = [];
+  function addWave(x) {
+    var m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.0, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.05, 0.4);
+    scene.add(m);
+    waves.push({ m: m, t: 0 });
+  }
+
+  /* ---------- game state ---------- */
+  var ENEMY = {
+    robot: { e: '\uD83E\uDD16', size: 70, pts: 100, hp: 1, spd: 1.0 },
+    alien: { e: '\uD83D\uDC7E', size: 54, pts: 150, hp: 1, spd: 1.7 },
+    rex:   { e: '\uD83E\uDD96', size: 110, pts: 400, hp: 3, spd: 0.7 }
+  };
+  var best = 0;
+  try { best = parseInt(localStorage.getItem('crusherTram3DBest') || '0', 10) || 0; } catch (e) {}
+
+  var state = 'title';
+  var enemies = [], floats = [], parts = [];
+  var score, lives, combo, kills, level, shake, time, flash, spawnT, wob;
+  var audio = null;
+
+  function removeEnemy(en) {
+    scene.remove(en.spr); scene.remove(en.sh);
+  }
+
+  function reset() {
+    var k;
+    for (k = 0; k < enemies.length; k++) { removeEnemy(enemies[k]); }
+    for (k = 0; k < parts.length; k++) { scene.remove(parts[k].spr); }
+    enemies = []; floats = []; parts = [];
+    score = 0; lives = 3; combo = 0; kills = 0; level = 1;
+    shake = 0; time = 0; flash = 0; spawnT = 0.8; wob = 0;
+    arms[0].st = 'idle'; arms[0].y = REST_Y;
+    arms[1].st = 'idle'; arms[1].y = REST_Y;
+  }
+
+  function baseSpeed() { return Math.min(190, 62 + level * 9); }
+
+  /* ---------- audio ---------- */
+  function initAudio() {
+    if (audio) { return; }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      audio = new AC();
+    } catch (e) { audio = null; }
+  }
+  function tone(f1, f2, dur, type, vol) {
+    if (!audio) { return; }
+    try {
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.type = type || 'square';
+      o.frequency.setValueAtTime(f1, audio.currentTime);
+      o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), audio.currentTime + dur);
+      g.gain.setValueAtTime(vol || 0.15, audio.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+      o.connect(g); g.connect(audio.destination);
+      o.start(); o.stop(audio.currentTime + dur);
+    } catch (e) {}
+  }
+  function noise(dur, vol) {
+    if (!audio) { return; }
+    try {
+      var n = Math.floor(audio.sampleRate * dur);
+      var b = audio.createBuffer(1, n, audio.sampleRate);
+      var dd = b.getChannelData(0), q;
+      for (q = 0; q < n; q++) { dd[q] = (Math.random() * 2 - 1) * (1 - q / n); }
+      var s = audio.createBufferSource(), g = audio.createGain();
+      s.buffer = b; g.gain.value = vol || 0.3;
+      s.connect(g); g.connect(audio.destination); s.start();
+    } catch (e) {}
+  }
+  function sndSmash(big) { tone(big ? 120 : 170, 40, 0.25, 'sawtooth', 0.25); noise(big ? 0.35 : 0.2, big ? 0.45 : 0.28); }
+  function sndMiss() { tone(220, 100, 0.15, 'triangle', 0.16); }
+  function sndHurt() { tone(330, 70, 0.45, 'sawtooth', 0.2); }
+  function sndSwing(s) { tone(s < 0 ? 420 : 520, 140, 0.09, 'square', 0.05); }
+
+  /* ---------- effects ---------- */
+  function addFloat(x, y, text, color, size) {
+    floats.push({ x: x, y: y, t: 0, text: text, color: color || '#fff', size: size || 24 });
+  }
+  function burst(x, y, n) {
+    var q, E = ['\uD83D\uDD29', '\u2699\uFE0F', '\uD83D\uDCA5', '\u2728'];
+    for (q = 0; q < n; q++) {
+      var em = E[Math.floor(Math.random() * E.length)];
+      var sp = makeSprite(em, 0.4 + Math.random() * 0.4, 0.5);
+      var px = X(x) + (Math.random() - 0.5) * 1.2, py = Y(y) + Math.random() * 0.6;
+      sp.position.set(px, py, 0.4 + (Math.random() - 0.5) * 2);
+      parts.push({ spr: sp, vx: (Math.random() - 0.5) * 8, vy: 3 + Math.random() * 6,
+        vz: (Math.random() - 0.5) * 6, life: 0.8 + Math.random() * 0.5, s0: sp.scale.x });
+    }
+  }
+
+  /* ---------- game logic ---------- */
+  function startGame() { initAudio(); reset(); state = 'play'; }
+
+  function swing(n) {
+    if (state === 'title') { startGame(); return; }
+    if (state === 'over') { if (time > 0.6) { startGame(); } return; }
+    var ar = arms[n];
+    if (ar.st === 'idle') { ar.st = 'down'; sndSwing(ar.side); }
+  }
+
+  function impact(ar) {
+    var fx = CX + ar.side * ARM_DX;
+    var hits = 0, pts = 0, q;
+    addWave(X(fx));
+    for (q = 0; q < enemies.length; q++) {
+      var en = enemies[q];
+      if (en.dead) { continue; }
+      var dx = Math.abs(en.x - fx);
+      if (dx > FIST_HALF) { continue; }
+      var perfect = dx < 22;
+      en.hp -= 1;
+      hits++;
+      if (en.hp <= 0) {
+        en.dead = true; en.tsq = 0.14;
+        combo++; kills++;
+        var mult = 1 + Math.min(combo - 1, 8) * 0.25;
+        var gain = Math.round(ENEMY[en.k].pts * (perfect ? 2 : 1) * mult);
+        pts += gain;
+        addFloat(en.x, GROUND - en.h - 12, '+' + gain, perfect ? '#ffe14d' : '#ffffff', perfect ? 30 : 24);
+        if (perfect) { addFloat(en.x, GROUND - en.h - 42, 'PERFECT!', '#ffe14d', 22); }
+        burst(en.x, GROUND - 10, en.k === 'rex' ? 16 : 9);
+        sndSmash(en.k === 'rex');
+        shake = Math.max(shake, en.k === 'rex' ? 14 : 8);
+        if (kills % 10 === 0) { level++; addFloat(CX, 110, 'LEVEL ' + level + '!', '#7dffb0', 40); }
+      } else {
+        en.tsq = 0.6; en.stun = 0.35;
+        en.x += ar.side * 30;
+        addFloat(en.x, GROUND - en.h - 12, 'OUCH!', '#ffb347', 24);
+        burst(en.x, GROUND - 10, 6);
+        sndSmash(false);
+        shake = Math.max(shake, 8);
+      }
+    }
+    if (hits >= 2) {
+      var bonus = 150 * (hits - 1);
+      pts += bonus;
+      addFloat(fx, 120, (hits === 2 ? 'DOUBLE' : 'MULTI') + ' SMASH! +' + bonus, '#ff7ad9', 28);
+    }
+    if (hits === 0) {
+      combo = 0;
+      addFloat(fx, GROUND - 80, 'MISS', '#ff6b6b', 26);
+      sndMiss();
+      shake = Math.max(shake, 4);
+    }
+    score += pts;
+    if (combo >= 3) { addFloat(CX, 84, combo + 'x COMBO', '#7dd3ff', 22); }
+  }
+
+  function hurt() {
+    lives--; combo = 0; flash = 0.35; shake = Math.max(shake, 12);
+    addFloat(CX, 230, 'OUCH! The tram is hit!', '#ff6b6b', 26);
+    sndHurt();
+    if (lives <= 0) { gameOver(); }
+  }
+
+  function gameOver() {
+    state = 'over'; time = 0;
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem('crusherTram3DBest', String(best)); } catch (e) {}
+    }
+  }
+
+  function spawnEnemy() {
+    var r = Math.random(), k;
+    if (level >= 3 && r < 0.14 + Math.min(level, 10) * 0.01) { k = 'rex'; }
+    else if (r < 0.55) { k = 'robot'; }
+    else { k = 'alien'; }
+    var T = ENEMY[k];
+    var sd = Math.random() < 0.5 ? -1 : 1;
+    var spr = makeSprite(T.e, T.size / 50 * 1.25, 0.0);
+    var sh = makeShadow(T.size / 50 * 0.45);
+    enemies.push({
+      k: k, side: sd, x: CX + sd * (CX + 130), z: LANES[Math.floor(Math.random() * 3)],
+      hp: T.hp, h: T.size * 0.8, sq: 1, tsq: 1, dead: false, fade: 1, stun: 0,
+      ph: Math.random() * 6, spr: spr, sh: sh
+    });
+  }
+
+  function update(dt) {
+    time += dt; wob += dt;
+    if (shake > 0) { shake = Math.max(0, shake - 40 * dt); }
+    if (flash > 0) { flash -= dt; }
+    var q;
+    for (q = floats.length - 1; q >= 0; q--) {
+      floats[q].t += dt; floats[q].y -= 40 * dt;
+      if (floats[q].t > 1.1) { floats.splice(q, 1); }
+    }
+    for (q = parts.length - 1; q >= 0; q--) {
+      var p = parts[q];
+      p.life -= dt; p.vy -= 18 * dt;
+      p.spr.position.x += p.vx * dt; p.spr.position.y += p.vy * dt; p.spr.position.z += p.vz * dt;
+      var f = Math.max(0.01, Math.min(1, p.life * 2));
+      p.spr.scale.set(p.s0 * f, p.s0 * f, 1);
+      if (p.life <= 0 || p.spr.position.y < 0) { scene.remove(p.spr); parts.splice(q, 1); }
+    }
+    for (q = waves.length - 1; q >= 0; q--) {
+      var w = waves[q];
+      w.t += dt;
+      var sc = 1 + w.t * 7;
+      w.m.scale.set(sc, sc, sc);
+      w.m.material.opacity = Math.max(0, 0.9 - w.t * 2.6);
+      if (w.t > 0.36) { scene.remove(w.m); waves.splice(q, 1); }
+    }
+
+    if (state === 'title') {
+      spawnT -= dt;
+      if (spawnT <= 0 && enemies.length < 5) { spawnEnemy(); spawnT = 1.1; }
+    }
+
+    var j;
+    for (j = 0; j < 2; j++) {
+      var ar = arms[j];
+      if (ar.st === 'down') {
+        ar.y += 3000 * dt;
+        if (ar.y >= SLAM_Y) {
+          ar.y = SLAM_Y; ar.st = 'hold'; ar.t = 0.1;
+          if (state === 'play') { impact(ar); }
+        }
+      } else if (ar.st === 'hold') {
+        ar.t -= dt;
+        if (ar.t <= 0) { ar.st = 'up'; }
+      } else if (ar.st === 'up') {
+        ar.y -= 750 * dt;
+        if (ar.y <= REST_Y) { ar.y = REST_Y; ar.st = 'idle'; }
+      }
+    }
+
+    var sp = baseSpeed();
+    for (q = enemies.length - 1; q >= 0; q--) {
+      var en = enemies[q];
+      if (en.sq > en.tsq) { en.sq = Math.max(en.tsq, en.sq - 9 * dt); }
+      if (en.dead) {
+        en.fade -= 1.4 * dt;
+        if (en.fade <= 0) { removeEnemy(en); enemies.splice(q, 1); }
+        continue;
+      }
+      if (en.stun > 0) { en.stun -= dt; en.sq = Math.min(1, en.sq + 2 * dt); }
+      else { en.x -= en.side * sp * ENEMY[en.k].spd * dt; }
+      if (Math.abs(en.x - CX) <= DANGER) {
+        burst(en.x, GROUND - 20, 5);
+        removeEnemy(en); enemies.splice(q, 1);
+        if (state === 'play') { hurt(); }
+      }
+    }
+
+    if (state === 'play') {
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        spawnEnemy();
+        if (level >= 4 && Math.random() < 0.3) { spawnEnemy(); }
+        spawnT = Math.max(0.42, 1.5 - level * 0.09) * (0.7 + Math.random() * 0.6);
+      }
+    }
+  }
+
+  /* ---------- render: sync 3D scene ---------- */
+  function syncScene() {
+    var q, bob = Math.sin(wob * 4) * 0.03;
+    tramS.position.y = 3.55 + bob;
+    tramS.material.rotation = 0;
+    boltS.position.y = 8.0 + bob + Math.sin(wob * 6) * 0.05;
+    for (q = 0; q < clouds.length; q++) {
+      clouds[q].position.x += 0.004;
+      if (clouds[q].position.x > 36) { clouds[q].position.x = -36; }
+    }
+
+    var j, c;
+    for (j = 0; j < 2; j++) {
+      var ar = arms[j];
+      var fx = X(CX + ar.side * ARM_DX);
+      var fy = Y(ar.y);
+      var sway = (ar.st === 'idle') ? Math.sin(wob * 3 + j) * 0.08 : 0;
+      ar.spr.position.set(fx + sway, fy, 0.4);
+      ar.spr.scale.set(ar.side > 0 ? -2.3 : 2.3, 2.3, 1);
+      ar.shadow.position.set(fx, 0.04, 0.4);
+      var hgt = Math.max(0.2, fy);
+      var shs = 1.6 - Math.min(1, hgt / 3.2) * 0.9;
+      ar.shadow.scale.set(shs, shs, shs);
+      var axp = X(CX + ar.side * ANCHOR_DX), ayp = Y(ANCHOR_Y);
+      var ty = fy + 0.5;
+      for (c = 0; c < ar.chain.length; c++) {
+        var t = c / (ar.chain.length - 1);
+        ar.chain[c].position.set(axp + (fx + sway - axp) * t, ayp + (ty - ayp) * t, 0.4);
+      }
+      ar.gear.position.set(axp, ayp, 0.45);
+      ar.boom.visible = (ar.st === 'hold');
+      ar.boom.position.set(fx, 0, 0.9);
+    }
+
+    for (q = 0; q < enemies.length; q++) {
+      var en = enemies[q];
+      var sz = ENEMY[en.k].size / 50 * 1.25;
+      var sxs = 1 + (1 - en.sq) * 0.5;
+      var wob2 = (en.dead || en.stun > 0) ? 0 : Math.abs(Math.sin(time * 9 + en.ph)) * 0.14;
+      en.spr.scale.set(sz * sxs, sz * en.sq, 1);
+      en.spr.position.set(X(en.x), wob2 - sz * 0.1 * en.sq, en.z);
+      en.spr.material = emojiMat(ENEMY[en.k].e);
+      en.sh.position.set(X(en.x), 0.04, en.z);
+      var shr = 1 - wob2 * 1.2;
+      en.sh.scale.set(shr * sxs, shr * sxs, shr);
+      en.sh.visible = en.fade > 0.2;
+      en.spr.visible = en.fade > 0.05 && (!en.dead || en.fade > 0.25 || Math.floor(en.fade * 20) % 2 === 0);
+    }
+
+    /* camera: gentle sway so the 3D reads; shake on smashes */
+    var swx = Math.sin(time * 0.35) * 1.8;
+    camera.position.set(swx + (Math.random() - 0.5) * shake * 0.025,
+      5.2 + Math.sin(time * 0.5) * 0.35 + (Math.random() - 0.5) * shake * 0.025, 14.5);
+    camera.lookAt(0, 2.4, 0);
+  }
+
+  /* ---------- 2D overlay (HUD, floating text, screens) ---------- */
+  var v3 = new THREE.Vector3();
+  function proj(px, py) {
+    v3.set(X(px), Y(py), 0.9).project(camera);
+    return { x: (v3.x * 0.5 + 0.5) * W, y: (-v3.y * 0.5 + 0.5) * H };
+  }
+  function emoji(txt, x, y, size, align) {
+    ctx.font = size + 'px ' + EMOJI_FONT;
+    ctx.textAlign = align || 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, x, y);
+  }
+  function label(txt, x, y, size, color, align) {
+    ctx.font = 'bold ' + size + 'px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = align || 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(3, size / 6);
+    ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+    ctx.lineJoin = 'round';
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = color || '#fff';
+    ctx.fillText(txt, x, y);
+  }
+
+  function drawHUD() {
+    label('SCORE ' + score, 16, 28, 24, '#fff', 'left');
+    label('BEST ' + best, 16, 56, 16, '#ffe14d', 'left');
+    var q, hearts = '';
+    for (q = 0; q < 3; q++) { hearts += (q < lives) ? '\u2764\uFE0F' : '\uD83D\uDDA4'; }
+    emoji(hearts, W - 70, 28, 26);
+    label('LEVEL ' + level, W - 16, 58, 16, '#7dffb0', 'right');
+  }
+
+  function drawOverlay() {
+    ctx.clearRect(0, 0, W, H);
+    var q, pp;
+    for (q = 0; q < enemies.length; q++) {
+      var en = enemies[q];
+      if (en.k === 'rex' && !en.dead && en.hp < 3) {
+        v3.set(X(en.x), 2.5, en.z).project(camera);
+        emoji(en.hp === 2 ? '\uD83D\uDCA2' : '\uD83D\uDCA5', (v3.x * 0.5 + 0.5) * W, (-v3.y * 0.5 + 0.5) * H, 28);
+      }
+    }
+    for (q = 0; q < floats.length; q++) {
+      pp = proj(floats[q].x, floats[q].y);
+      ctx.globalAlpha = Math.max(0, 1 - floats[q].t / 1.1);
+      label(floats[q].text, pp.x, pp.y, floats[q].size, floats[q].color);
+    }
+    ctx.globalAlpha = 1;
+
+    if (flash > 0) {
+      ctx.fillStyle = 'rgba(255,40,40,' + (flash * 0.9) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (state === 'play') {
+      drawHUD();
+      label('\uD83D\uDE96 A / \u2190 / tap left', 130, H - 26, 16, '#fff');
+      label('tap right / L / \u2192 \uD83D\uDE94', W - 130, H - 26, 16, '#fff');
+    } else if (state === 'title') {
+      ctx.fillStyle = 'rgba(15,20,35,0.5)';
+      ctx.fillRect(0, 0, W, H);
+      label('CRUSHER TRAM 3D', W / 2, 80, 56, '#ffe14d');
+      emoji('\uD83D\uDE96 \uD83D\uDE8A \uD83D\uDE94', W / 2, 150, 60);
+      label('The taxi and police car are the tram\u2019s smashing arms!', W / 2, 210, 20, '#fff');
+      label('Left arm: A, \u2190 or tap the left side', W / 2, 248, 17, '#cfe3ff');
+      label('Right arm: L, \u2192 or tap the right side', W / 2, 274, 17, '#cfe3ff');
+      label('Smash \uD83E\uDD16 \uD83D\uDC7E \uD83E\uDD96 in all three lanes before they reach the tram!', W / 2, 304, 16, '#cfe3ff');
+      if (Math.floor(time * 2) % 2 === 0) { label('TAP or press SPACE to start', W / 2, 365, 28, '#7dffb0'); }
+      if (best > 0) { label('Best: ' + best, W / 2, 408, 18, '#ffe14d'); }
+    } else if (state === 'over') {
+      drawHUD();
+      ctx.fillStyle = 'rgba(15,20,35,0.7)';
+      ctx.fillRect(0, 0, W, H);
+      label('TRAM OUT OF ORDER', W / 2, 120, 48, '#ff6b6b');
+      label('Score ' + score, W / 2, 190, 36, '#fff');
+      label(score >= best && score > 0 ? '\u2B50 New best! \u2B50' : 'Best ' + best, W / 2, 238, 22, '#ffe14d');
+      label('Smashed: ' + kills, W / 2, 272, 18, '#cfe3ff');
+      if (time > 0.6 && Math.floor(time * 2) % 2 === 0) { label('TAP or SPACE to play again', W / 2, 340, 26, '#7dffb0'); }
+    }
+  }
+
+  /* ---------- input ---------- */
+  document.addEventListener('keydown', function (e) {
+    if (e.repeat) { return; }
+    var k = e.key;
+    var left = (k === 'a' || k === 'A' || k === 'ArrowLeft' || k === 'z' || k === 'Z');
+    var right = (k === 'l' || k === 'L' || k === 'd' || k === 'D' || k === 'ArrowRight' || k === '/');
+    var both = (k === ' ' || k === 'Enter' || k === 'ArrowDown');
+    if (left || right || both) {
+      e.preventDefault();
+      initAudio();
+      if (state !== 'play') { swing(0); return; }
+      if (left) { swing(0); }
+      if (right) { swing(1); }
+      if (both) { swing(0); swing(1); }
+    }
+  });
+  ui.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    initAudio();
+    if (state !== 'play') { swing(0); return; }
+    var r = ui.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width;
+    swing(x < 0.5 ? 0 : 1);
+  });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ---------- loop ---------- */
+  var last = 0;
+  function frame(ts) {
+    var dt = (ts - last) / 1000;
+    last = ts;
+    if (!(dt > 0) || dt > 0.05) { dt = 0.016; }
+    update(dt);
+    syncScene();
+    renderer.render(scene, camera);
+    drawOverlay();
+    window.requestAnimationFrame(frame);
+  }
+
+  reset();
+  state = 'title';
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

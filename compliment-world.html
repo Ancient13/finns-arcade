@@ -1,0 +1,267 @@
+<!doctype html><html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Compliment World</title>
+</head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: one-screen board — world meter on top, 5x4 crowd grid, compliment tray, the forbidden red button */
+:root{
+  --sky:#dff1ff;
+  --ink:#1f2a44;
+  --sun:#ffc531;
+  --leaf:#2fbf71;
+  --angry:#e2312d;
+  --card:#ffffff;
+  --muted:#5d6a86;
+  --line:#b9d4ec;
+  --display:"Grandstander","Comic Sans MS",system-ui,sans-serif;
+  --body:"Nunito",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{background:var(--sky);color:var(--ink);font-family:var(--body);font-size:16px;padding-inline:16px;padding-block:12px 28px;
+  background-image:radial-gradient(circle at 15% 0%,#fff8 0 120px,transparent 121px),radial-gradient(circle at 90% 8%,#fff8 0 80px,transparent 81px)}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(1.6rem,6vw,2.3rem);margin:0;line-height:1;text-wrap:balance}
+h1 span{color:var(--leaf)}
+.stats{display:flex;gap:8px;font-weight:800;font-variant-numeric:tabular-nums}
+.pill{background:var(--card);border:2px solid var(--ink);border-radius:999px;padding:4px 12px;font-size:.9rem}
+.tagline{margin:0;color:var(--muted);font-weight:700;font-size:.95rem;max-width:60ch}
+
+.meter{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:10px 12px;display:flex;align-items:center;gap:12px}
+.globe{width:46px;height:46px;flex:none;border-radius:50%;border:3px solid var(--ink);background:#8a93a6;position:relative;overflow:hidden;transition:background .6s}
+.globe::before,.globe::after{content:"";position:absolute;background:#6b7385;border-radius:40% 60% 50% 40%;transition:background .6s}
+.globe::before{width:22px;height:16px;left:6px;top:8px}
+.globe::after{width:16px;height:14px;right:5px;bottom:7px}
+.globe.l1{background:#7fb6e6}.globe.l1::before,.globe.l1::after{background:#8fae7a}
+.globe.l2{background:#4fa9f0}.globe.l2::before,.globe.l2::after{background:var(--leaf)}
+.meter-body{flex:1;min-width:0}
+.meter-label{font-weight:800;font-size:.85rem;display:flex;justify-content:space-between;gap:8px}
+.bar{height:14px;border:2px solid var(--ink);border-radius:999px;margin-top:5px;overflow:hidden;background:#eef4fa}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sun),var(--leaf));transition:width .4s}
+
+.crowd{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.person{background:var(--card);border:2.5px solid var(--ink);border-radius:16px;padding:6px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:inherit;color:inherit;position:relative;transition:transform .15s, box-shadow .15s}
+.person:hover{transform:translateY(-2px)}
+.person:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.person.sel{box-shadow:0 0 0 4px var(--sun);transform:translateY(-3px)}
+.person.happy{background:#e8fbef;cursor:default}
+.person svg{width:100%;max-width:64px;height:auto}
+.pname{font-weight:800;font-size:.78rem;line-height:1.1}
+.likes{font-size:.66rem;color:var(--muted);font-weight:700;line-height:1.1;text-align:center}
+.hearts{display:flex;gap:2px}
+.hearts b{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink);background:#fff}
+.hearts b.on{background:#ff5c8a}
+.person.pop{animation:pop .45s}
+@keyframes pop{40%{transform:scale(1.12)}}
+.bubble{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:.72rem;font-weight:800;padding:4px 8px;border-radius:10px;white-space:nowrap;pointer-events:none;animation:rise 1.4s forwards;z-index:3}
+@keyframes rise{0%{opacity:0;transform:translate(-50%,6px)}15%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-14px)}}
+
+.tray{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.tray h2{font-family:var(--display);font-size:1.1rem;margin:0}
+.tray p{margin:0;color:var(--muted);font-weight:700;font-size:.9rem}
+.choices{display:grid;gap:8px}
+.choice{font:inherit;font-weight:800;text-align:left;background:#fff6d6;border:2.5px solid var(--ink);border-radius:12px;padding:10px 12px;cursor:pointer;color:var(--ink)}
+.choice:hover{background:var(--sun)}
+.choice:focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+
+.danger{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:4px}
+.angry{font-family:var(--display);font-weight:800;font-size:1.3rem;letter-spacing:.06em;color:#fff;background:var(--angry);border:3px solid var(--ink);border-radius:999px;padding:14px 34px;cursor:pointer;box-shadow:0 6px 0 var(--ink);transition:transform .1s}
+.angry:active{transform:translateY(4px);box-shadow:0 2px 0 var(--ink)}
+.angry:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.angry.tempt{animation:wobble .6s}
+@keyframes wobble{25%{transform:rotate(-4deg)}75%{transform:rotate(4deg)}}
+.taunt{font-weight:800;font-size:.85rem;color:var(--angry);min-height:1.2em;text-align:center}
+
+.overlay{position:fixed;inset:0;background:#1f2a44cc;display:grid;place-items:center;padding:16px;z-index:10}
+.panel{background:var(--card);border:3px solid var(--ink);border-radius:22px;padding:24px 20px;max-width:420px;width:100%;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.panel h2{font-family:var(--display);font-size:2rem;margin:0;line-height:1.05;text-wrap:balance}
+.panel p{margin:0;font-weight:700;color:var(--muted)}
+.panel .big{font-size:3.2rem;line-height:1}
+.go{font:inherit;font-weight:800;font-size:1.1rem;background:var(--leaf);color:#fff;border:3px solid var(--ink);border-radius:999px;padding:12px 28px;cursor:pointer;box-shadow:0 5px 0 var(--ink)}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
+.rules{text-align:left;margin:0;padding-left:1.2em;font-weight:700;display:grid;gap:4px}
+@media (max-width:420px){.likes{display:none}.crowd{gap:6px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Compliment <span>World</span></h1>
+    <div class="stats"><span class="pill" id="timer">0:00</span><span class="pill" id="count">0 / 20 happy</span></div>
+  </header>
+  <p class="tagline">Compliments make people feel better, and they can help make the world a better place.</p>
+
+  <div class="meter">
+    <div class="globe" id="globe"></div>
+    <div class="meter-body">
+      <div class="meter-label"><span id="worldMood">The world is grumpy</span><span id="pct">0%</span></div>
+      <div class="bar"><i id="barFill"></i></div>
+    </div>
+  </div>
+
+  <div class="crowd" id="crowd"></div>
+
+  <div class="tray" id="tray">
+    <h2 id="trayTitle">Tap a person to start</h2>
+    <p id="trayHint">Each person needs 3 hearts. A compliment about what they love gives 2 hearts!</p>
+    <div class="choices" id="choices"></div>
+  </div>
+
+  <div class="danger">
+    <button class="angry" id="angry" type="button">ANGRY</button>
+    <div class="taunt" id="taunt">Whatever you do, don't press this.</div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="panel" id="panel"></div>
+</div>
+
+<script>
+const NAMES=["Ava","Leo","Mia","Kai","Zoe","Sam","Ivy","Max","Nia","Oli","Ruby","Jack","Lila","Theo","Maya","Finn","Ella","Noah","Isla","Ravi"];
+const LIKES={art:"loves drawing",sport:"loves sport",music:"loves music",kind:"helps others",smart:"loves puzzles",animals:"loves animals",build:"loves building",jokes:"loves jokes"};
+const COMP={
+  art:["Your drawings are amazing!","You are so creative!","I love the colours you pick!"],
+  sport:["You are super fast!","You're a great team player!","Awesome kick!"],
+  music:["You sing beautifully!","Your music makes me smile!","You've got great rhythm!"],
+  kind:["You're so kind to everyone!","Thanks for helping me!","You make people feel welcome!"],
+  smart:["You're really clever!","Great idea!","You solve puzzles so fast!"],
+  animals:["Your pet is lucky to have you!","You're so gentle with animals!","You know so much about animals!"],
+  build:["That tower is incredible!","You build the coolest things!","You'd make a great engineer!"],
+  jokes:["You're so funny!","Your jokes crack me up!","You make everyone laugh!"],
+  any:["I like your smile!","You're a great friend!","You make the day better!","Nice shoes!","You're awesome!","I'm glad you're here!"]
+};
+const SKIN=["#f6d2b8","#e9b48e","#c98d63","#9c6644","#6f4a32","#f1c8a5"];
+const HAIR=["#2b1d14","#6b3e1f","#e0b04a","#c4502b","#1f2a44","#8a8f99","#5b2d7a"];
+const SHIRT=["#ff7a59","#4fa9f0","#2fbf71","#ffc531","#b07cff","#ff5c8a"];
+const TAUNTS=["Press me... I dare you!","Just one little press?","Go on, nobody's watching.","I'm SO shiny and red.","You know you want to.","Grrrr..."];
+let people=[],sel=null,startTime=0,tick=null,decay=null,tauntT=null,over=true,used=0;
+const $=id=>document.getElementById(id);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+function face(p){
+  const mouth=[
+    `<path d="M24 46 Q32 40 40 46" stroke="#1f2a44" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    `<path d="M25 44 L39 44" stroke="#1f2a44" stroke-width="3" stroke-linecap="round"/>`,
+    `<path d="M24 42 Q32 48 40 42" stroke="#1f2a44" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    `<path d="M22 40 Q32 54 42 40 Z" fill="#1f2a44"/><path d="M26 44 Q32 49 38 44" fill="#ff8aa6"/>`
+  ][p.mood];
+  const brows=p.mood===0?`<path d="M20 26 L28 29 M44 26 L36 29" stroke="#1f2a44" stroke-width="2.5" stroke-linecap="round"/>`:"";
+  const cheeks=p.mood===3?`<circle cx="19" cy="40" r="4" fill="#ff8aa6" opacity=".6"/><circle cx="45" cy="40" r="4" fill="#ff8aa6" opacity=".6"/>`:"";
+  const eyes=p.mood===3?`<path d="M22 33 Q25 29 28 33 M36 33 Q39 29 42 33" stroke="#1f2a44" stroke-width="3" fill="none" stroke-linecap="round"/>`:`<circle cx="25" cy="33" r="3" fill="#1f2a44"/><circle cx="39" cy="33" r="3" fill="#1f2a44"/>`;
+  const hair=p.hairStyle===0?`<path d="M12 30 Q12 10 32 10 Q52 10 52 30 Q46 18 32 18 Q18 18 12 30Z" fill="${p.hair}"/>`
+    :p.hairStyle===1?`<path d="M10 40 Q8 8 32 8 Q56 8 54 40 L50 40 Q50 18 32 18 Q14 18 14 40Z" fill="${p.hair}"/>`
+    :`<circle cx="32" cy="10" r="7" fill="${p.hair}"/><path d="M13 28 Q14 13 32 13 Q50 13 51 28 Q44 20 32 20 Q20 20 13 28Z" fill="${p.hair}"/>`;
+  return `<svg viewBox="0 0 64 70" aria-hidden="true"><path d="M10 70 Q12 56 32 56 Q52 56 54 70Z" fill="${p.shirt}" stroke="#1f2a44" stroke-width="2"/><circle cx="32" cy="34" r="20" fill="${p.skin}" stroke="#1f2a44" stroke-width="2"/>${hair}${brows}${eyes}${cheeks}${mouth}</svg>`;
+}
+
+function render(){
+  const c=$("crowd");c.innerHTML="";
+  people.forEach((p,i)=>{
+    const b=document.createElement("button");
+    b.type="button";b.className="person"+(p.mood===3?" happy":"")+(sel===i?" sel":"");
+    b.id="p"+i;b.setAttribute("aria-label",`${p.name}, ${LIKES[p.like]}, ${p.mood} of 3 hearts`);
+    b.innerHTML=face(p)+`<span class="pname">${p.name}</span><span class="likes">${LIKES[p.like]}</span><span class="hearts">${[0,1,2].map(h=>`<b class="${h<p.mood?"on":""}"></b>`).join("")}</span>`;
+    b.onclick=()=>choose(i);
+    c.appendChild(b);
+  });
+  const happy=people.filter(p=>p.mood===3).length;
+  const pct=Math.round(people.reduce((s,p)=>s+p.mood,0)/60*100);
+  $("count").textContent=`${happy} / 20 happy`;
+  $("pct").textContent=pct+"%";$("barFill").style.width=pct+"%";
+  $("worldMood").textContent=pct<25?"The world is grumpy":pct<55?"The world is cheering up":pct<90?"The world is getting brighter":"The world is shining!";
+  $("globe").className="globe"+(pct>=60?" l2":pct>=25?" l1":"");
+  if(happy===20)win();
+}
+
+function choose(i){
+  if(over||people[i].mood===3)return;
+  sel=i;const p=people[i];
+  const opts=new Set([pick(COMP[p.like])]);
+  const others=Object.keys(COMP).filter(k=>k!==p.like);
+  while(opts.size<3)opts.add(pick(COMP[pick(others)]));
+  const arr=[...opts].sort(()=>Math.random()-.5);
+  $("trayTitle").textContent=`Say something nice to ${p.name}`;
+  $("trayHint").textContent=`${p.name} ${LIKES[p.like]}. Pick the best compliment!`;
+  $("choices").innerHTML="";
+  arr.forEach(t=>{
+    const b=document.createElement("button");b.type="button";b.className="choice";b.textContent=t;
+    b.onclick=()=>compliment(i,t);$("choices").appendChild(b);
+  });
+  render();
+}
+
+function compliment(i,text){
+  const p=people[i];used++;
+  const match=COMP[p.like].includes(text);
+  p.mood=Math.min(3,p.mood+(match?2:1));
+  sel=p.mood===3?null:i;
+  render();
+  const el=$("p"+i);el.classList.add("pop");
+  const bub=document.createElement("span");bub.className="bubble";
+  bub.textContent=match?"Wow, thanks!! +2":"Aw, thanks! +1";el.appendChild(bub);
+  if(sel===null){
+    $("trayTitle").textContent=`${p.name} is happy!`;
+    $("trayHint").textContent="Tap another person to keep going.";$("choices").innerHTML="";
+  }else choose(i);
+}
+
+function startDecay(){
+  // every few seconds someone who isn't fully happy gets a bit grumpier
+  decay=setInterval(()=>{
+    const cands=people.map((p,i)=>i).filter(i=>people[i].mood>0&&people[i].mood<3&&i!==sel);
+    if(!cands.length)return;
+    const i=pick(cands);people[i].mood--;render();
+    const el=$("p"+i);if(el){const b=document.createElement("span");b.className="bubble";b.textContent="Feeling sad... -1";el.appendChild(b);}
+  },7000);
+}
+
+function fmt(ms){const s=Math.floor(ms/1000);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
+
+function start(){
+  people=NAMES.map(n=>({name:n,like:pick(Object.keys(LIKES)),mood:Math.floor(Math.random()*2),skin:pick(SKIN),hair:pick(HAIR),shirt:pick(SHIRT),hairStyle:Math.floor(Math.random()*3)}));
+  sel=null;used=0;over=false;startTime=Date.now();
+  $("overlay").hidden=true;
+  $("trayTitle").textContent="Tap a person to start";
+  $("trayHint").textContent="Each person needs 3 hearts. A compliment about what they love gives 2 hearts!";
+  $("choices").innerHTML="";
+  clearInterval(tick);clearInterval(decay);clearInterval(tauntT);
+  tick=setInterval(()=>$("timer").textContent=fmt(Date.now()-startTime),500);
+  startDecay();
+  tauntT=setInterval(()=>{const a=$("angry");$("taunt").textContent=pick(TAUNTS);a.classList.remove("tempt");void a.offsetWidth;a.classList.add("tempt")},5000);
+  render();
+}
+
+function stop(){over=true;clearInterval(tick);clearInterval(decay);clearInterval(tauntT)}
+
+function win(){
+  if(over)return;stop();
+  $("panel").innerHTML=`<div class="big">🌍</div><h2>You made the world a better place!</h2><p>All 20 people are happy. It took you ${fmt(Date.now()-startTime)} and ${used} compliments.</p><button class="go" id="again" type="button">Play again</button>`;
+  $("overlay").hidden=false;$("again").onclick=start;$("again").focus();
+}
+
+function lose(){
+  if(over)return;stop();
+  people.forEach(p=>p.mood=0);render();
+  $("panel").innerHTML=`<div class="big">😠</div><h2>Oh no! You pressed ANGRY.</h2><p>Being angry spread to everyone, and now the whole world is grumpy. You lose!</p><p>Kind words spread too. Try again?</p><button class="go" id="again" type="button">Try again</button>`;
+  $("overlay").hidden=false;$("again").onclick=start;$("again").focus();
+}
+$("angry").onclick=lose;
+
+function intro(){
+  people=NAMES.map(n=>({name:n,like:pick(Object.keys(LIKES)),mood:0,skin:pick(SKIN),hair:pick(HAIR),shirt:pick(SHIRT),hairStyle:Math.floor(Math.random()*3)}));
+  render();
+  $("panel").innerHTML=`<h2>Compliment World</h2><p>There are 20 people in the world, and they're all a bit grumpy.</p>
+  <ul class="rules"><li>Tap a person, then pick a compliment.</li><li>Compliments about what they love give 2 hearts.</li><li>Get all 20 people to 3 hearts to win.</li><li>Sad people lose hearts if you're too slow.</li><li>Never press the ANGRY button. If you do, you lose!</li></ul>
+  <button class="go" id="play" type="button">Start spreading kindness</button>`;
+  $("play").onclick=start;
+}
+intro();
+</script>
+
+</body></html>

@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mr. Cupcake - Finn's Arcade</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #050308;
+    overflow: hidden;
+    font-family: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
+    color: #f2e9ff;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  #game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+  #three-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #fade-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    background: radial-gradient(circle at center, rgba(50,15,40,0.55), rgba(2,2,6,0.96));
+    text-align: center;
+    box-sizing: border-box;
+    padding: 24px;
+  }
+  .screen.active {
+    display: flex;
+  }
+  h1.title {
+    font-family: 'Bungee', 'Trebuchet MS', sans-serif;
+    font-size: 38px;
+    letter-spacing: 3px;
+    margin: 0 0 6px 0;
+    color: #ff8fa8;
+    text-shadow: 0 0 18px rgba(255,143,168,0.5), 0 0 4px #000;
+  }
+  .subtitle {
+    font-size: 13px;
+    letter-spacing: 4px;
+    color: #cbb8ff;
+    margin-bottom: 26px;
+    text-transform: uppercase;
+  }
+  p.desc {
+    max-width: 320px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #e6dcff;
+    margin: 0 0 8px 0;
+  }
+  .btn {
+    pointer-events: auto;
+    padding: 12px 26px;
+    margin-top: 20px;
+    background: #ff8fa8;
+    color: #2a0714;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn.secondary {
+    background: transparent;
+    border: 2px solid #ff8fa8;
+    color: #ff8fa8;
+  }
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: none;
+    z-index: 2;
+  }
+  #hud.active {
+    display: block;
+  }
+  #mission-banner {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10,5,20,0.7);
+    border: 1px solid #6a4bd6;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 13px;
+    text-align: center;
+    max-width: 86%;
+  }
+  #controls-layer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 18px;
+    box-sizing: border-box;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: 50px 50px 50px;
+    grid-template-rows: 50px 50px 50px;
+    gap: 4px;
+    pointer-events: auto;
+  }
+  .dpad button {
+    background: rgba(255,143,168,0.3);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 18px;
+    touch-action: none;
+  }
+  .dpad button:active {
+    background: rgba(255,143,168,0.65);
+  }
+  #interact-btn {
+    pointer-events: auto;
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    background: rgba(255,207,77,0.85);
+    border: 2px solid #fff;
+    font-size: 14px;
+    font-weight: bold;
+    color: #221100;
+    touch-action: none;
+  }
+  #interact-btn:active {
+    background: #fff;
+  }
+  .hint {
+    font-size: 11px;
+    color: #cbb8ff;
+    margin-top: 8px;
+  }
+  #result-text {
+    font-family: 'Bungee', 'Trebuchet MS', sans-serif;
+    font-size: 24px;
+    margin-bottom: 10px;
+    color: #ff8fa8;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="three-canvas"></canvas>
+  <div id="fade-overlay"></div>
+
+  <div id="ui-layer">
+    <div id="screen-title" class="screen active">
+      <h1 class="title">MR. CUPCAKE</h1>
+      <div class="subtitle">Finn's Arcade</div>
+      <p class="desc">Have a snack. Find something to defend yourself with. It probably won't be enough.</p>
+      <button class="btn" id="start-btn">Begin</button>
+    </div>
+
+    <div id="screen-result" class="screen">
+      <div id="result-text"></div>
+      <p class="desc" id="result-detail"></p>
+      <button class="btn" id="retry-btn">Play Again</button>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="mission-banner"></div>
+    <div id="controls-layer">
+      <div class="dpad">
+        <div></div><button id="btn-up">&#9650;</button><div></div>
+        <button id="btn-left">&#9664;</button><div></div><button id="btn-right">&#9654;</button>
+        <div></div><button id="btn-down">&#9660;</button><div></div>
+      </div>
+      <div style="text-align:center;">
+        <button id="interact-btn">E</button>
+        <div class="hint">WASD/Arrows + E</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// Mr. Cupcake - Finn's Arcade
+// ES5 only: no const/let, no arrow functions, no template literals, no for...of, no classes.
+
+var keys = { up: false, down: false, left: false, right: false, interact: false };
+var scene, camera, renderer, canvasEl, clock;
+var player;
+var gameActive = false;
+var activeMode = null;
+var timer = 0;
+
+var bounds = { minX: -10.5, maxX: 10.5, minZ: -15, maxZ: 15 };
+
+var refs = {
+  snacks: [],
+  eaten: 0,
+  gun: null,
+  hasGun: false,
+  foxy: null,
+  chica: null
+};
+
+function initThree() {
+  canvasEl = document.getElementById('three-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x05030a, 0.028);
+
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+
+  clock = new THREE.Clock();
+
+  window.addEventListener('resize', onWindowResize, false);
+}
+
+function onWindowResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function clearScene() {
+  while (scene.children.length > 0) {
+    scene.remove(scene.children[0]);
+  }
+}
+
+function buildPartyTable() {
+  var group = new THREE.Group();
+  var legMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a });
+  var clothMat = new THREE.MeshStandardMaterial({ color: 0xcc3333 });
+  var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), legMat);
+  leg.position.y = 0.35;
+  group.add(leg);
+  var top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 16), clothMat);
+  top.position.y = 0.72;
+  group.add(top);
+  return group;
+}
+
+function buildPizzaProp() {
+  var group = new THREE.Group();
+  var crustMat = new THREE.MeshStandardMaterial({ color: 0xd9a860 });
+  var sauceMat = new THREE.MeshStandardMaterial({ color: 0xaa3322 });
+  var pepperoniMat = new THREE.MeshStandardMaterial({ color: 0x8a2222 });
+
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 16), crustMat);
+  group.add(base);
+  var sauce = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 16), sauceMat);
+  sauce.position.y = 0.02;
+  group.add(sauce);
+
+  var i;
+  for (i = 0; i < 5; i++) {
+    var angle = (i / 5) * Math.PI * 2;
+    var pep = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.015, 10), pepperoniMat);
+    pep.position.set(Math.cos(angle) * 0.14, 0.03, Math.sin(angle) * 0.14);
+    group.add(pep);
+  }
+
+  return group;
+}
+
+function buildBalloonDecor(color) {
+  var group = new THREE.Group();
+  var mat = new THREE.MeshStandardMaterial({ color: color });
+  var balloon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), mat);
+  balloon.position.y = 2.0;
+  group.add(balloon);
+  var string = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  string.position.y = 1.1;
+  group.add(string);
+  return group;
+}
+
+function buildPizzeriaDressing() {
+  var tablePositions = [[-8, 8], [8, 4], [-7, -8], [8, -10], [3, 9]];
+  var i;
+  for (i = 0; i < tablePositions.length; i++) {
+    var table = buildPartyTable();
+    table.position.set(tablePositions[i][0], 0, tablePositions[i][1]);
+    scene.add(table);
+    var pizza = buildPizzaProp();
+    pizza.position.set(tablePositions[i][0], 0.75, tablePositions[i][1]);
+    scene.add(pizza);
+  }
+
+  var balloonColors = [0xff4d7a, 0x4da3ff, 0xffd83d, 0x7dffb0];
+  var balloonPositions = [[-10, 12], [10, 10], [-10, -12], [10, -13]];
+  for (i = 0; i < balloonPositions.length; i++) {
+    var bal = buildBalloonDecor(balloonColors[i % balloonColors.length]);
+    bal.position.set(balloonPositions[i][0], 0, balloonPositions[i][1]);
+    scene.add(bal);
+  }
+}
+
+function buildArena() {
+  var floorMat = new THREE.MeshStandardMaterial({ color: 0x14121c });
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 32), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+
+  var wallMat = new THREE.MeshStandardMaterial({ color: 0x1c1a28 });
+  var wallGeo = new THREE.BoxGeometry(0.4, 3, 32);
+  var wallL = new THREE.Mesh(wallGeo, wallMat);
+  wallL.position.set(-12, 1.5, 0);
+  scene.add(wallL);
+  var wallR = new THREE.Mesh(wallGeo, wallMat);
+  wallR.position.set(12, 1.5, 0);
+  scene.add(wallR);
+
+  var ambient = new THREE.AmbientLight(0x4a3d7a, 0.75);
+  scene.add(ambient);
+  var moon = new THREE.DirectionalLight(0xffe8f0, 0.5);
+  moon.position.set(-6, 12, 4);
+  scene.add(moon);
+}
+
+function buildMrCupcake() {
+  var group = new THREE.Group();
+  var wrapperMat = new THREE.MeshStandardMaterial({ color: 0xcc4444 });
+  var frostingMat = new THREE.MeshStandardMaterial({ color: 0xf5e8d0 });
+  var candleMat = new THREE.MeshStandardMaterial({ color: 0xffcf4d, emissive: 0xff8800 });
+  var eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1414 });
+  var cheekMat = new THREE.MeshStandardMaterial({ color: 0xff8fa8 });
+
+  var wrapper = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.4, 16), wrapperMat);
+  wrapper.position.y = 0.2;
+  group.add(wrapper);
+
+  var frosting = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 14), frostingMat);
+  frosting.position.y = 0.5;
+  frosting.scale.set(1, 0.9, 1);
+  group.add(frosting);
+
+  var swirl = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.22, 10), frostingMat);
+  swirl.position.y = 0.76;
+  group.add(swirl);
+
+  var candle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 6), candleMat);
+  candle.position.y = 0.9;
+  group.add(candle);
+
+  var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), eyeMat);
+  eyeL.position.set(-0.08, 0.5, 0.24);
+  group.add(eyeL);
+  var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), eyeMat);
+  eyeR.position.set(0.08, 0.5, 0.24);
+  group.add(eyeR);
+
+  var cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), cheekMat);
+  cheekL.position.set(-0.14, 0.44, 0.2);
+  group.add(cheekL);
+  var cheekR = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), cheekMat);
+  cheekR.position.set(0.14, 0.44, 0.2);
+  group.add(cheekR);
+
+  return group;
+}
+
+function buildFuntimeFoxySimple() {
+  var group = new THREE.Group();
+  var whiteMat = new THREE.MeshStandardMaterial({ color: 0xe8e8ea });
+  var pinkMat = new THREE.MeshStandardMaterial({ color: 0xff4fa3 });
+  var eyeMat = new THREE.MeshStandardMaterial({ color: 0xf0d840 });
+  var toothMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e8 });
+
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 1.0, 14), whiteMat);
+  body.position.y = 0.58;
+  group.add(body);
+
+  var stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.39, 0.16, 14), pinkMat);
+  stripe.position.y = 0.72;
+  group.add(stripe);
+
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 14), whiteMat);
+  head.position.y = 1.28;
+  group.add(head);
+
+  var snout = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), pinkMat);
+  snout.position.set(0, 1.2, 0.2);
+  snout.scale.set(1, 0.8, 0.85);
+  group.add(snout);
+
+  var i;
+  for (i = 0; i < 5; i++) {
+    var tooth = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 6), toothMat);
+    tooth.position.set(-0.08 + i * 0.04, 1.12, 0.28);
+    tooth.rotation.x = Math.PI;
+    group.add(tooth);
+  }
+
+  var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+  eyeL.position.set(-0.1, 1.32, 0.24);
+  group.add(eyeL);
+  var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+  eyeR.position.set(0.1, 1.32, 0.24);
+  group.add(eyeR);
+
+  var earL = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 4), whiteMat);
+  earL.position.set(-0.18, 1.58, -0.02);
+  earL.rotation.y = Math.PI / 4;
+  group.add(earL);
+  var earR = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 4), whiteMat);
+  earR.position.set(0.18, 1.58, -0.02);
+  earR.rotation.y = Math.PI / 4;
+  group.add(earR);
+
+  var tail = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.4, 10), whiteMat);
+  tail.rotation.x = -Math.PI / 2.3;
+  tail.position.set(0, 0.7, -0.34);
+  group.add(tail);
+
+  return group;
+}
+
+function buildToyChicaSimple() {
+  var group = new THREE.Group();
+  var yellowMat = new THREE.MeshStandardMaterial({ color: 0xffd83d });
+  var beakMat = new THREE.MeshStandardMaterial({ color: 0xff9a2e });
+  var bibMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  var eyeMat = new THREE.MeshStandardMaterial({ color: 0x3a2a55 });
+
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.95, 16), yellowMat);
+  body.position.y = 0.58;
+  group.add(body);
+
+  var bib = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.04), bibMat);
+  bib.position.set(0, 0.74, 0.32);
+  group.add(bib);
+
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), yellowMat);
+  head.position.y = 1.26;
+  group.add(head);
+
+  var beak = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 10), beakMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 1.18, 0.3);
+  group.add(beak);
+
+  var eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+  eyeL.position.set(-0.12, 1.32, 0.24);
+  group.add(eyeL);
+  var eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+  eyeR.position.set(0.12, 1.32, 0.24);
+  group.add(eyeR);
+
+  return group;
+}
+
+function buildToyGun() {
+  var group = new THREE.Group();
+  var bodyMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.4, roughness: 0.5 });
+  var tipMat = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, metalness: 0.6, roughness: 0.3 });
+
+  var grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.06), bodyMat);
+  grip.position.set(-0.14, 0.32, 0);
+  grip.rotation.z = 0.3;
+  group.add(grip);
+
+  var body = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), bodyMat);
+  body.position.set(-0.02, 0.42, 0);
+  group.add(body);
+
+  var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.34, 10), bodyMat);
+  barrel.rotation.z = Math.PI / 2;
+  barrel.position.set(0.2, 0.42, 0);
+  group.add(barrel);
+
+  var tip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 10), tipMat);
+  tip.rotation.z = Math.PI / 2;
+  tip.position.set(0.38, 0.42, 0);
+  group.add(tip);
+
+  var underRod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 8), bodyMat);
+  underRod.position.set(-0.06, 0.24, 0);
+  underRod.rotation.z = 0.15;
+  group.add(underRod);
+
+  var glow = new THREE.PointLight(0xff8a2a, 0.4, 3);
+  glow.position.set(0.1, 0.42, 0);
+  group.add(glow);
+
+  return group;
+}
+
+function buildSnack() {
+  var group = new THREE.Group();
+  var mat = new THREE.MeshStandardMaterial({ color: 0xc89a5a, emissive: 0x3a2a10 });
+  var cookie = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 12), mat);
+  cookie.position.y = 0.3;
+  group.add(cookie);
+  var glow = new THREE.PointLight(0xc89a5a, 0.5, 3);
+  glow.position.y = 0.3;
+  group.add(glow);
+  return group;
+}
+
+function setObjectOpacity(obj, value) {
+  obj.traverse(function (child) {
+    if (child.material) {
+      child.material.transparent = true;
+      child.material.opacity = value;
+    }
+  });
+}
+
+function startGame() {
+  clearScene();
+  buildArena();
+  buildPizzeriaDressing();
+
+  player = buildMrCupcake();
+  player.position.set(0, 0, 10);
+  scene.add(player);
+
+  refs.snacks = [];
+  var snackPositions = [[-5, -4], [5, -6], [0, -10]];
+  var i;
+  for (i = 0; i < snackPositions.length; i++) {
+    var sn = buildSnack();
+    sn.position.set(snackPositions[i][0], 0, snackPositions[i][1]);
+    scene.add(sn);
+    refs.snacks.push(sn);
+  }
+  refs.eaten = 0;
+  refs.hasGun = false;
+
+  camera.position.set(0, 4.2, 15);
+
+  activeMode = 'eat';
+  gameActive = true;
+  showScreen('none');
+  document.getElementById('mission-banner').textContent = 'Snacks eaten: 0/3';
+  document.getElementById('hud').className = 'active';
+  clock.start();
+  animate();
+}
+
+function movePlayer(dt, speed) {
+  var moveX = 0;
+  var moveZ = 0;
+  if (keys.up) { moveZ -= 1; }
+  if (keys.down) { moveZ += 1; }
+  if (keys.left) { moveX -= 1; }
+  if (keys.right) { moveX += 1; }
+
+  if (moveX !== 0 || moveZ !== 0) {
+    var len = Math.sqrt(moveX * moveX + moveZ * moveZ);
+    moveX = moveX / len;
+    moveZ = moveZ / len;
+    player.position.x += moveX * speed * dt;
+    player.position.z += moveZ * speed * dt;
+    player.rotation.y = Math.atan2(moveX, moveZ);
+  }
+
+  if (player.position.x < bounds.minX) { player.position.x = bounds.minX; }
+  if (player.position.x > bounds.maxX) { player.position.x = bounds.maxX; }
+  if (player.position.z < bounds.minZ) { player.position.z = bounds.minZ; }
+  if (player.position.z > bounds.maxZ) { player.position.z = bounds.maxZ; }
+
+  var camTargetX = player.position.x * 0.4;
+  var camTargetZ = player.position.z + 5;
+  camera.position.x += (camTargetX - camera.position.x) * 0.06;
+  camera.position.z += (camTargetZ - camera.position.z) * 0.06;
+  camera.lookAt(player.position.x, 1, player.position.z - 4);
+}
+
+function updateEat(dt) {
+  movePlayer(dt, 4.6);
+
+  var i;
+  for (i = refs.snacks.length - 1; i >= 0; i--) {
+    var sn = refs.snacks[i];
+    var dx = player.position.x - sn.position.x;
+    var dz = player.position.z - sn.position.z;
+    if (Math.sqrt(dx * dx + dz * dz) < 1.2) {
+      scene.remove(sn);
+      refs.snacks.splice(i, 1);
+      refs.eaten += 1;
+      document.getElementById('mission-banner').textContent = 'Snacks eaten: ' + refs.eaten + '/3';
+    }
+  }
+
+  if (refs.eaten >= 3) {
+    startFindGun();
+  }
+}
+
+function startFindGun() {
+  refs.gun = buildToyGun();
+  refs.gun.position.set(-6, 0, -12);
+  scene.add(refs.gun);
+  document.getElementById('mission-banner').textContent = 'Find something to defend yourself...';
+  activeMode = 'findgun';
+}
+
+function updateFindGun(dt) {
+  movePlayer(dt, 4.6);
+
+  var dx = player.position.x - refs.gun.position.x;
+  var dz = player.position.z - refs.gun.position.z;
+  if (Math.sqrt(dx * dx + dz * dz) < 1.2) {
+    scene.remove(refs.gun);
+    refs.hasGun = true;
+    startApproachFoxy();
+  }
+}
+
+function startApproachFoxy() {
+  refs.foxy = buildFuntimeFoxySimple();
+  refs.foxy.position.set(0, 0, -14);
+  scene.add(refs.foxy);
+  document.getElementById('mission-banner').textContent = 'Something is standing in the dark ahead...';
+  activeMode = 'approach';
+}
+
+function updateApproach(dt) {
+  movePlayer(dt, 4.6);
+
+  var dx = player.position.x - refs.foxy.position.x;
+  var dz = player.position.z - refs.foxy.position.z;
+  if (Math.sqrt(dx * dx + dz * dz) < 3.2) {
+    document.getElementById('mission-banner').textContent = 'Press E to shoot!';
+    activeMode = 'shootwait';
+  }
+}
+
+function updateShootWait(dt) {
+  if (keys.interact) {
+    keys.interact = false;
+    startShoot();
+  }
+}
+
+function startShoot() {
+  var overlay = document.getElementById('fade-overlay');
+  overlay.style.background = '#fff';
+  overlay.style.opacity = 0.5;
+  setTimeout(function () {
+    overlay.style.opacity = 0;
+    overlay.style.background = '#000';
+  }, 120);
+
+  document.getElementById('mission-banner').textContent = "It didn't even flinch.";
+  timer = 0;
+  activeMode = 'predeath';
+}
+
+function updatePreDeath(dt) {
+  timer += dt;
+  if (timer > 1.2) {
+    startDeath();
+  }
+}
+
+function startDeath() {
+  document.getElementById('hud').className = '';
+  timer = 0;
+  activeMode = 'death';
+}
+
+function updateDeath(dt) {
+  timer += dt;
+
+  if (timer > 0.3) {
+    var lungeT = Math.min(1, (timer - 0.3) / 0.6);
+    refs.foxy.position.z = -14 + lungeT * 12;
+  }
+
+  if (timer > 0.9) {
+    var fadeT = Math.min(1, (timer - 0.9) / 0.8);
+    setObjectOpacity(player, 1 - fadeT);
+  }
+
+  if (timer > 2.0) {
+    startSwitchToFoxy();
+  }
+}
+
+function startSwitchToFoxy() {
+  var overlay = document.getElementById('fade-overlay');
+  overlay.style.opacity = 1;
+  timer = 0;
+  activeMode = 'switch';
+}
+
+function updateSwitch(dt) {
+  timer += dt;
+  if (timer > 1.2) {
+    clearScene();
+    buildArena();
+
+    refs.foxy = buildFuntimeFoxySimple();
+    refs.foxy.position.set(0, 0, -2);
+    scene.add(refs.foxy);
+
+    camera.position.set(0, 2.6, 3.5);
+    camera.lookAt(0, 1.2, -2);
+
+    var overlay = document.getElementById('fade-overlay');
+    overlay.style.opacity = 0;
+
+    timer = 0;
+    activeMode = 'chicaenter';
+  }
+}
+
+function updateChicaEnter(dt) {
+  timer += dt;
+
+  if (timer > 0.5 && !refs.chica) {
+    refs.chica = buildToyChicaSimple();
+    refs.chica.position.set(3, 0, -2.4);
+    refs.chica.scale.set(0.3, 0.3, 0.3);
+    scene.add(refs.chica);
+  }
+
+  if (refs.chica && refs.chica.scale.x < 1) {
+    var s = Math.min(1, refs.chica.scale.x + dt * 1.2);
+    refs.chica.scale.set(s, s, s);
+  }
+
+  if (timer > 1.6) {
+    startChicaAttack();
+  }
+}
+
+function startChicaAttack() {
+  timer = 0;
+  activeMode = 'chicaattack';
+}
+
+function updateChicaAttack(dt) {
+  timer += dt;
+
+  if (timer < 0.8) {
+    var lungeT = timer / 0.8;
+    refs.chica.position.x = 3 - lungeT * 2.4;
+  }
+
+  if (timer > 0.8 && timer < 1.6) {
+    var fallT = (timer - 0.8) / 0.8;
+    refs.foxy.rotation.x = fallT * (Math.PI / 2.2);
+    refs.foxy.position.y = -fallT * 0.2;
+  }
+
+  if (timer > 1.8) {
+    document.getElementById('mission-banner').textContent = '';
+    timer = 0;
+    activeMode = 'playdead';
+  }
+}
+
+function updatePlayDead(dt) {
+  timer += dt;
+
+  if (timer > 1.2 && timer < 2.4) {
+    var backT = (timer - 1.2) / 1.2;
+    refs.chica.position.x = 0.6 + backT * 1.6;
+    refs.chica.rotation.y = -0.4;
+  }
+
+  if (timer > 2.6) {
+    startJumpscare();
+  }
+}
+
+function startJumpscare() {
+  timer = 0;
+  activeMode = 'jumpscare';
+}
+
+function updateJumpscare(dt) {
+  timer += dt;
+
+  if (timer < 0.25) {
+    refs.foxy.rotation.x = Math.max(0, refs.foxy.rotation.x - dt * 8);
+    refs.foxy.position.y = 0;
+    refs.foxy.scale.set(1 + timer, 1 + timer, 1 + timer);
+  } else if (timer < 0.4) {
+    refs.foxy.scale.set(1, 1, 1);
+  }
+
+  if (timer > 0.3 && timer < 1.0) {
+    var faintT = (timer - 0.3) / 0.7;
+    refs.chica.rotation.z = faintT * (Math.PI / 2.4);
+    refs.chica.position.y = -faintT * 0.25;
+  }
+
+  if (timer > 2.2) {
+    gameActive = false;
+    finishGame();
+  }
+}
+
+function finishGame() {
+  var resultText = document.getElementById('result-text');
+  var resultDetail = document.getElementById('result-detail');
+  resultText.textContent = 'He was never really down.';
+  resultDetail.textContent = "Mr. Cupcake didn't make it - the toy gun never stood a chance. But Funtime Foxy played dead through Toy Chica's whole attack, and the second she turned her back, he came up jumpscaring. She fainted and didn't wake up.";
+  showScreen('screen-result');
+}
+
+function animate() {
+  if (!gameActive) { return; }
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.06);
+
+  if (activeMode === 'eat') { updateEat(dt); }
+  else if (activeMode === 'findgun') { updateFindGun(dt); }
+  else if (activeMode === 'approach') { updateApproach(dt); }
+  else if (activeMode === 'shootwait') { updateShootWait(dt); }
+  else if (activeMode === 'predeath') { updatePreDeath(dt); }
+  else if (activeMode === 'death') { updateDeath(dt); }
+  else if (activeMode === 'switch') { updateSwitch(dt); }
+  else if (activeMode === 'chicaenter') { updateChicaEnter(dt); }
+  else if (activeMode === 'chicaattack') { updateChicaAttack(dt); }
+  else if (activeMode === 'playdead') { updatePlayDead(dt); }
+  else if (activeMode === 'jumpscare') { updateJumpscare(dt); }
+
+  renderer.render(scene, camera);
+}
+
+function showScreen(id) {
+  var screens = document.getElementsByClassName('screen');
+  var i;
+  for (i = 0; i < screens.length; i++) {
+    screens[i].className = 'screen';
+  }
+  if (id !== 'none') {
+    document.getElementById(id).className = 'screen active';
+  }
+}
+
+function setupInput() {
+  document.addEventListener('keydown', function (e) {
+    handleKey(e.key, true);
+  });
+  document.addEventListener('keyup', function (e) {
+    handleKey(e.key, false);
+  });
+
+  bindHold('btn-up', 'up');
+  bindHold('btn-down', 'down');
+  bindHold('btn-left', 'left');
+  bindHold('btn-right', 'right');
+
+  var interactBtn = document.getElementById('interact-btn');
+  interactBtn.addEventListener('touchstart', function (ev) {
+    ev.preventDefault();
+    keys.interact = true;
+  }, { passive: false });
+  interactBtn.addEventListener('mousedown', function () {
+    keys.interact = true;
+  });
+}
+
+function handleKey(key, isDown) {
+  var k = key.toLowerCase();
+  if (k === 'arrowup' || k === 'w') { keys.up = isDown; }
+  if (k === 'arrowdown' || k === 's') { keys.down = isDown; }
+  if (k === 'arrowleft' || k === 'a') { keys.left = isDown; }
+  if (k === 'arrowright' || k === 'd') { keys.right = isDown; }
+  if (k === 'e' && isDown) { keys.interact = true; }
+}
+
+function bindHold(elId, flag) {
+  var el = document.getElementById(elId);
+  var setFlag = function (val) {
+    return function (ev) {
+      ev.preventDefault();
+      keys[flag] = val;
+    };
+  };
+  el.addEventListener('touchstart', setFlag(true), { passive: false });
+  el.addEventListener('touchend', setFlag(false), { passive: false });
+  el.addEventListener('mousedown', setFlag(true));
+  el.addEventListener('mouseup', setFlag(false));
+  el.addEventListener('mouseleave', setFlag(false));
+}
+
+function setupMenus() {
+  document.getElementById('start-btn').addEventListener('click', function () {
+    startGame();
+  });
+  document.getElementById('retry-btn').addEventListener('click', function () {
+    startGame();
+  });
+}
+
+function boot() {
+  initThree();
+  setupInput();
+  setupMenus();
+}
+
+boot();
+</script>
+</body>
+</html>

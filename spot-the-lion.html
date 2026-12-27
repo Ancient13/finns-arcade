@@ -1,0 +1,311 @@
+<!doctype html><html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><title>Spot the Lion</title>
+</head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@600;800&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: score track on top, three lions on the savanna each saying one line, tap the lion with the compliment. The sky itself is the score. */
+:root{
+  --ink:#1f2a44;
+  --on-sky:#1f2a44;
+  --card:#ffffff;
+  --sun:#ffc531;
+  --grass:#c9a64a;
+  --good:#2fbf71;
+  --bad:#e2312d;
+  --muted:#5d6a86;
+  --display:"Grandstander","Comic Sans MS",system-ui,sans-serif;
+  --body:"Nunito",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{background:hsl(205 75% 72%);color:var(--ink);font-family:var(--body);font-size:16px;padding-inline:16px;padding-block:14px 28px;transition:background-color .8s}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{color:var(--on-sky);transition:color .8s;display:flex;flex-direction:column;gap:4px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(1.8rem,8vw,2.6rem);margin:0;line-height:1}
+.tagline{margin:0;font-weight:700;font-size:.95rem;opacity:.85;max-width:60ch}
+
+.track{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.track-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800;flex-wrap:wrap}
+.score{font-family:var(--display);font-size:1.6rem;font-variant-numeric:tabular-nums}
+.warn{font-size:.8rem;font-weight:800;color:#fff;background:var(--bad);border-radius:999px;padding:3px 10px}
+.dots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.dots b{height:16px;border:2px solid var(--ink);border-radius:6px;background:#eef2f7;transition:background .3s}
+.dots b.on{background:var(--sun)}
+.dots b.on.hi{background:var(--good)}
+.dots b.on.lo{background:var(--bad)}
+.ends{display:flex;justify-content:space-between;font-size:.75rem;font-weight:800;color:var(--muted)}
+
+.stage{background:var(--card);border:3px solid var(--ink);border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.stage h2{font-family:var(--display);font-size:1.25rem;margin:0;line-height:1.15;text-align:center;text-wrap:balance}
+.pride{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lion{font:inherit;color:inherit;background:linear-gradient(transparent 62%,#f3e2b0 62%);border:2.5px solid var(--ink);border-radius:16px;padding:10px 8px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;transition:transform .15s}
+.lion:hover:not(:disabled){transform:translateY(-3px)}
+.lion:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.lion:disabled{cursor:default}
+.say{position:relative;background:#fff6d6;border:2px solid var(--ink);border-radius:12px;padding:8px;font-weight:800;font-size:.92rem;line-height:1.25;text-align:center;width:100%;min-height:4.4em;display:grid;place-items:center}
+.say::after{content:"";position:absolute;left:50%;bottom:-9px;width:14px;height:14px;background:#fff6d6;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translateX(-50%) rotate(45deg)}
+.lion svg{width:100%;max-width:92px;height:auto}
+.lname{font-weight:800;font-size:.85rem;display:flex;align-items:center;gap:6px}
+.key{width:22px;height:22px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-size:.72rem;background:#fff}
+.lion.right{border-color:var(--good);box-shadow:0 0 0 4px var(--good)}
+.lion.right .say{background:#c9f5da}.lion.right .say::after{background:#c9f5da}
+.lion.wrong{border-color:var(--bad);box-shadow:0 0 0 4px var(--bad)}
+.lion.wrong .say{background:#ffd3d1}.lion.wrong .say::after{background:#ffd3d1}
+.lion.faded{opacity:.45}
+.lion svg.bounce{animation:bounce .5s}
+.lion svg.shake{animation:shake .45s}
+@keyframes bounce{40%{transform:translateY(-8px) scale(1.08)}}
+@keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+
+.say.mystery{color:var(--muted);font-family:var(--display);font-size:1.5rem;letter-spacing:.1em;background:#eceff5}
+.say.mystery::after{background:#eceff5}
+.say.revealed{animation:flip .4s}
+@keyframes flip{0%{transform:rotateX(90deg)}100%{transform:none}}
+.lion{position:relative}
+.chomp{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) rotate(-8deg);font-family:var(--display);font-weight:800;font-size:1.3rem;color:#fff;background:var(--bad);border:2.5px solid var(--ink);border-radius:10px;padding:2px 8px;pointer-events:none;animation:chompIn .5s;z-index:2}
+@keyframes chompIn{0%{transform:translate(-50%,-50%) scale(0) rotate(-8deg)}70%{transform:translate(-50%,-50%) scale(1.25) rotate(-8deg)}}
+
+.tools{display:flex;justify-content:center}
+.hint{font:inherit;font-weight:800;background:var(--sun);color:var(--ink);border:2.5px solid var(--ink);border-radius:999px;padding:8px 20px;cursor:pointer;box-shadow:0 4px 0 var(--ink)}
+.hint:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.hint:disabled{opacity:.45;cursor:default;box-shadow:none}
+.hint:focus-visible{outline:3px solid var(--good);outline-offset:3px}
+
+.walk{display:flex;align-items:flex-end;justify-content:center;gap:12px;background:linear-gradient(transparent 70%,#d9c27a 70%);border-radius:14px;padding:6px 10px 0;min-height:96px}
+.walk-text{font-weight:800;font-size:.9rem;padding-bottom:12px;max-width:24ch}
+#person{display:block;width:72px;flex:none;transition:transform .7s cubic-bezier(.5,-.3,.7,.4),opacity .7s}
+#person svg{display:block;width:100%;height:auto}
+#person.cheer svg{animation:bounce .5s 2}
+
+.feedback{min-height:1.4em;font-weight:800;text-align:center;font-size:1.05rem}
+.feedback.good{color:#1c8a4f}
+.feedback.gold{color:#b07800}
+.feedback.bad{color:var(--bad)}
+.next{align-self:center;font:inherit;font-weight:800;background:var(--ink);color:#fff;border:3px solid var(--ink);border-radius:999px;padding:10px 26px;cursor:pointer}
+.next:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+
+.overlay{position:fixed;inset:0;background:#1f2a44cc;display:grid;place-items:center;padding:16px;z-index:10}
+.panel{background:var(--card);border:3px solid var(--ink);border-radius:22px;padding:24px 20px;max-width:420px;width:100%;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.panel h2{font-family:var(--display);font-size:2rem;margin:0;line-height:1.05;text-wrap:balance}
+.panel p{margin:0;font-weight:700;color:var(--muted)}
+.panel .big{font-size:3.2rem;line-height:1}
+.rules{text-align:left;margin:0;padding-left:1.2em;font-weight:700;display:grid;gap:4px}
+.go{font:inherit;font-weight:800;font-size:1.1rem;background:var(--good);color:#fff;border:3px solid var(--ink);border-radius:999px;padding:12px 28px;cursor:pointer;box-shadow:0 5px 0 var(--ink)}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 var(--ink)}
+.go:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+
+/* phones: lions stack, picture beside the speech bubble */
+@media (max-width:520px){
+  .pride{grid-template-columns:1fr}
+  .lion{display:grid;grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto;column-gap:12px;row-gap:2px;align-items:center;background:linear-gradient(90deg,#f3e2b0 0 96px,transparent 96px);padding:8px 10px}
+  .lion svg{grid-column:1;grid-row:1;max-width:72px}
+  .lname{grid-column:1;grid-row:2;justify-content:center}
+  .say{grid-column:2;grid-row:1 / span 2;min-height:0;text-align:left;place-items:center start}
+  .say::after{left:-9px;bottom:auto;top:50%;transform:translateY(-50%) rotate(135deg)}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Spot the Lion</h1>
+    <p class="tagline">Compliments make people feel better, and they can help make the world a better place.</p>
+  </header>
+
+  <div class="track" aria-live="polite">
+    <div class="track-top"><span>Points <span class="score" id="score">5</span></span><span class="warn" id="warn" hidden>Careful! Next wrong one is −2</span></div>
+    <div class="dots" id="dots"></div>
+    <div class="ends"><span>0 = you lose</span><span>10 = you win</span></div>
+  </div>
+
+  <div class="stage">
+    <h2 id="ask">Which lion is giving a compliment?</h2>
+    <div class="tools"><button class="hint" id="hint" type="button">💡 Hint</button></div>
+    <div class="pride" id="pride"></div>
+    <div class="walk"><span id="person"></span><span class="walk-text" id="walkText"></span></div>
+    <div class="feedback" id="feedback" aria-live="polite"></div>
+    <button class="next" id="next" type="button" hidden>Next lions</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay"><div class="panel" id="panel"></div></div>
+
+<script>
+const NAMES=["Leo","Simba","Nala","Rex","Goldie","Rumble","Sunny","Mufasa","Kiara","Roary","Biscuit","Zuri","Tango","Amber","Max","Finn","Sahara","Thor","Ginger","Kito"];
+const NICE=["Your mane looks magnificent!","You have the best roar ever!","You're the bravest lion in the pride.","You run so fast across the savanna!","Your whiskers are so fluffy!","You have a great smile!","You're a really good friend.","You're so kind to everyone.","You tell the best jokes!","You're really good at sharing.","That was a clever idea!","You always try your best.","You make everyone feel welcome.","You're great at cheering others up.","You're the best at hide and seek!","Thanks for sharing your shade with me!"];
+const MEAN=["Your mane is messy.","Your roar sounds like a squeak.","You're the laziest lion ever.","Nobody likes your jokes.","You're too slow.","That's a silly idea.","Your tail is weird.","You always get it wrong.","Go away, you're annoying.","You can't hunt at all.","Your paws are stinky.","You're bad at climbing."];
+const PLAIN=["Lions live in Africa.","The grass is very long here.","Zebras have stripes.","It's very sunny today.","I had a nap under a tree.","The waterhole is over there.","Giraffes have long necks.","There are seven days in a week.","It might rain later.","Elephants are big.","I can see a bird.","The sun goes down at night."];
+const PEOPLE=["Ava","Sam","Mia","Kai","Zoe","Oli","Ruby","Jack","Lila","Theo","Maya","Ella","Noah","Isla","Ravi","Josh","Lucy","Ben","Omar","Grace"];
+const SKIN=["#f6d2b8","#e9b48e","#c98d63","#9c6644","#6f4a32","#f1c8a5"];
+const HAIR=["#2b1d14","#6b3e1f","#e0b04a","#c4502b","#1f2a44","#8a8f99"];
+const SHIRT=["#ff7a59","#4fa9f0","#2fbf71","#ffc531","#b07cff","#ff5c8a"];
+const FUR=["#f2c46d","#e8b04f","#f5d38a","#dda24a","#efbb5c"];
+const MANE=["#b5651d","#8a4a1c","#d27d2d","#6b3a1a","#c4502b","#a0522d"];
+const BONUS=0.3; // chance a right answer is worth 2 points
+const $=id=>document.getElementById(id);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let roundId=0,score=5,lions=[],answered=false,rounds=0,right=0,wrongStreak=0,over=true,human=null,hintUsed=false,eaten=0;
+
+function personSVG(p,mood){ // mood: 1 worried, 2 happy
+  const mouth=mood===2?`<path d="M22 40 Q32 54 42 40 Z" fill="#1f2a44"/>`:`<ellipse cx="32" cy="45" rx="4" ry="5" fill="#1f2a44"/>`;
+  const hair=p.hs===0?`<path d="M12 30 Q12 10 32 10 Q52 10 52 30 Q46 18 32 18 Q18 18 12 30Z" fill="${p.hair}"/>`
+    :p.hs===1?`<path d="M10 40 Q8 8 32 8 Q56 8 54 40 L50 40 Q50 18 32 18 Q14 18 14 40Z" fill="${p.hair}"/>`
+    :`<circle cx="32" cy="10" r="7" fill="${p.hair}"/><path d="M13 28 Q14 13 32 13 Q50 13 51 28 Q44 20 32 20 Q20 20 13 28Z" fill="${p.hair}"/>`;
+  const eyes=mood===2?`<path d="M22 33 Q25 29 28 33 M36 33 Q39 29 42 33" stroke="#1f2a44" stroke-width="3" fill="none" stroke-linecap="round"/>`:`<circle cx="25" cy="33" r="3.5" fill="#1f2a44"/><circle cx="39" cy="33" r="3.5" fill="#1f2a44"/><path d="M20 26 L28 24 M44 26 L36 24" stroke="#1f2a44" stroke-width="2" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 64 92" aria-hidden="true"><path d="M24 70 L22 90 M40 70 L42 90" stroke="#1f2a44" stroke-width="5" stroke-linecap="round"/><path d="M12 74 Q12 56 32 56 Q52 56 52 74Z" fill="${p.shirt}" stroke="#1f2a44" stroke-width="2"/><circle cx="32" cy="34" r="20" fill="${p.skin}" stroke="#1f2a44" stroke-width="2"/>${hair}${eyes}${mouth}</svg>`;
+}
+
+function chompFace(p){ // lion with mouth wide open
+  return face(p,1).replace(/<g transform="translate\(0,3\)">[\s\S]*?<\/g>/,`<path d="M22 43 Q32 60 42 43 Z" fill="#7a1f1f" stroke="#1f2a44" stroke-width="2"/><path d="M24 43 L26 47 L28 43 M36 43 L38 47 L40 43" fill="#fff"/>`);
+}
+
+function face(p,mood){ // mood: 0 sad, 1 neutral, 2 happy
+  const mouth=[`<path d="M24 46 Q32 40 40 46" stroke="#1f2a44" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    `<path d="M26 44 Q32 47 38 44" stroke="#1f2a44" stroke-width="2.5" fill="none" stroke-linecap="round"/>`,
+    `<path d="M22 40 Q32 54 42 40 Z" fill="#1f2a44"/><path d="M26 44 Q32 49 38 44" fill="#ff8aa6"/>`][mood];
+  const eyes=mood===2?`<path d="M22 33 Q25 29 28 33 M36 33 Q39 29 42 33" stroke="#1f2a44" stroke-width="3" fill="none" stroke-linecap="round"/>`:`<circle cx="25" cy="32" r="3" fill="#1f2a44"/><circle cx="39" cy="32" r="3" fill="#1f2a44"/>`;
+  const extra=mood===2?`<circle cx="19" cy="40" r="4" fill="#ff8aa6" opacity=".6"/><circle cx="45" cy="40" r="4" fill="#ff8aa6" opacity=".6"/>`
+    :mood===0?`<path d="M20 25 L28 28 M44 25 L36 28" stroke="#1f2a44" stroke-width="2.5" stroke-linecap="round"/><path d="M42 36 q2 5 0 7 q-2 -2 0 -7z" fill="#4fa9f0"/>`:"";
+  let mane="";for(let a=0;a<12;a++){const r=a*Math.PI/6;mane+=`<circle cx="${(32+Math.cos(r)*20).toFixed(1)}" cy="${(36+Math.sin(r)*20).toFixed(1)}" r="9" fill="${p.mane}" stroke="#1f2a44" stroke-width="1.5"/>`}
+  const tuft=p.tuft?`<path d="M28 14 Q32 4 36 14" fill="${p.mane}" stroke="#1f2a44" stroke-width="1.5"/>`:"";
+  return `<svg viewBox="0 0 64 70" aria-hidden="true"><path d="M14 70 Q16 58 32 58 Q48 58 50 70Z" fill="${p.fur}" stroke="#1f2a44" stroke-width="2"/>${mane}${tuft}<circle cx="32" cy="36" r="20" fill="${p.mane}"/><circle cx="20" cy="21" r="5" fill="${p.fur}" stroke="#1f2a44" stroke-width="2"/><circle cx="44" cy="21" r="5" fill="${p.fur}" stroke="#1f2a44" stroke-width="2"/><circle cx="32" cy="35" r="17" fill="${p.fur}" stroke="#1f2a44" stroke-width="2"/><ellipse cx="32" cy="42" rx="8" ry="6" fill="#fff3d9"/><path d="M29 38 L35 38 L32 41Z" fill="#6b3e1f" stroke="#1f2a44" stroke-width="1.5" stroke-linejoin="round"/><path d="M21 41 L14 39 M21 43 L14 44 M43 41 L50 39 M43 43 L50 44" stroke="#1f2a44" stroke-width="1.2" stroke-linecap="round"/>${extra}${eyes}<g transform="translate(0,3)">${mouth}</g></svg>`;
+}
+
+function paintSky(){
+  const t=Math.max(0,Math.min(10,score))/10;
+  const light=Math.round(14+t*72), sat=Math.round(35+t*45), hue=Math.round(230-t*30);
+  document.body.style.backgroundColor=`hsl(${hue} ${sat}% ${light}%)`;
+  document.documentElement.style.setProperty("--on-sky",light<50?"#ffffff":"#1f2a44");
+}
+
+function renderScore(){
+  $("score").textContent=score;
+  $("dots").innerHTML=Array.from({length:10},(_,i)=>`<b class="${i<score?"on":""} ${score>=7?"hi":score<=3?"lo":""}"></b>`).join("");
+  $("warn").hidden=wrongStreak<1||over;
+  paintSky();
+}
+
+function drawLion(i,mood,anim){
+  const btn=$("lion"+i);
+  btn.querySelector(".pic").innerHTML=face(lions[i],mood);
+  if(anim)btn.querySelector("svg").classList.add(anim);
+}
+
+function newRound(){
+  answered=false;roundId++;
+  const names=shuffle(NAMES).slice(0,3);
+  const wrongs=Math.random()<.5?[pick(MEAN),pick(PLAIN)]:Math.random()<.5?shuffle(MEAN).slice(0,2):shuffle(PLAIN).slice(0,2);
+  const lines=shuffle([{t:pick(NICE),ok:true},...wrongs.map(t=>({t,ok:false}))]);
+  lions=lines.map((l,i)=>({name:names[i],line:l.t,ok:l.ok,fur:pick(FUR),mane:pick(MANE),tuft:Math.random()<.5}));
+  $("feedback").textContent="";$("feedback").className="feedback";
+  $("next").hidden=true;
+  hintUsed=false;$("hint").disabled=false;$("hint").textContent="💡 Hint";
+  human={name:pick(PEOPLE),skin:pick(SKIN),hair:pick(HAIR),shirt:pick(SHIRT),hs:Math.floor(Math.random()*3)};
+  const pe=$("person");pe.style.transition="none";pe.style.transform="";pe.style.opacity="";pe.className="";
+  pe.innerHTML=personSVG(human,1);void pe.offsetWidth;pe.style.transition="";
+  $("walkText").textContent=`${human.name} is visiting the lions. Pick the kind one, or ${human.name} gets eaten!`;
+  $("pride").innerHTML="";
+  lions.forEach((L,i)=>{
+    const b=document.createElement("button");b.type="button";b.className="lion";b.id="lion"+i;
+    b.innerHTML=`<span class="say"></span><span class="pic"></span><span class="lname"><span class="key">${"ABC"[i]}</span><span></span></span>`;
+    const s=b.querySelector(".say");s.textContent="???";s.classList.add("mystery");
+    b.querySelector(".lname span:last-child").textContent=L.name;
+    b.setAttribute("aria-label",`${L.name}, line is a mystery`);
+    b.onclick=()=>answer(i);
+    $("pride").appendChild(b);
+    drawLion(i,1);
+  });
+}
+
+function reveal(i){
+  const b=$("lion"+i),s=b.querySelector(".say");
+  if(!s.classList.contains("mystery"))return;
+  s.classList.remove("mystery");s.textContent=`"${lions[i].line}"`;
+  s.classList.remove("revealed");void s.offsetWidth;s.classList.add("revealed");
+  b.setAttribute("aria-label",`${lions[i].name} says: ${lions[i].line}`);
+}
+
+function useHint(){
+  // only the left or right lion can be unlocked, and never the kind one
+  if(hintUsed||answered||over)return;
+  const options=[0,2].filter(i=>!lions[i].ok);
+  const i=pick(options);
+  hintUsed=true;reveal(i);
+  $("hint").disabled=true;$("hint").textContent="💡 Hint used";
+}
+
+function eatPerson(i){
+  const pe=$("person"),lb=$("lion"+i);
+  const a=pe.getBoundingClientRect(),b=lb.querySelector("svg").getBoundingClientRect();
+  const dx=(b.left+b.width/2)-(a.left+a.width/2),dy=(b.top+b.height*.6)-(a.top+a.height/2);
+  lb.querySelector(".pic").innerHTML=chompFace(lions[i]);
+  pe.style.transform=`translate(${dx}px,${dy}px) scale(.15)`;pe.style.opacity="0";
+  const rid=roundId;
+  setTimeout(()=>{
+    if(rid!==roundId)return;
+    const c=document.createElement("span");c.className="chomp";c.textContent="CHOMP!";lb.appendChild(c);
+    drawLion(i,2,"bounce");
+  },650);
+}
+
+function answer(i){
+  if(answered||over)return;answered=true;rounds++;
+  const L=lions[i],fb=$("feedback");
+  const correct=lions.findIndex(x=>x.ok);
+  $("hint").disabled=true;
+  lions.forEach((_,j)=>reveal(j));
+  if(L.ok){
+    right++;wrongStreak=0;
+    const gain=Math.random()<BONUS?2:1;score+=gain;
+    $("lion"+i).classList.add("right");drawLion(i,2,"bounce");
+    $("person").innerHTML=personSVG(human,2);$("person").classList.add("cheer");
+    $("walkText").textContent=`${human.name} is safe and feels great!`;
+    fb.textContent=gain===2?`GOLDEN ROAR! ${L.name} is so happy you get +2 points!`:`ROAR! ${L.name} gave the compliment. +1 point`;
+    fb.className="feedback "+(gain===2?"gold":"good");
+  }else{
+    wrongStreak++;eaten++;
+    const loss=wrongStreak>=2?2:1;score-=loss;
+    $("lion"+i).classList.add("wrong");
+    $("lion"+correct).classList.add("right");drawLion(correct,2);
+    eatPerson(i);
+    $("walkText").textContent=`Oh no! ${L.name} ate ${human.name}!`;
+    fb.textContent=loss===2?`CHOMP! Two wrong in a row! −2 points`:`CHOMP! ${L.name} wasn't the kind lion. −1 point`;
+    fb.className="feedback bad";
+  }
+  lions.forEach((_,j)=>{const b=$("lion"+j);b.disabled=true;if(!b.classList.contains("right")&&!b.classList.contains("wrong"))b.classList.add("faded")});
+  score=Math.max(0,Math.min(10,score));
+  renderScore();
+  if(score>=10)return setTimeout(win,1000);
+  if(score<=0)return setTimeout(lose,1000);
+  $("next").hidden=false;$("next").focus();
+}
+
+function start(){score=5;rounds=0;right=0;wrongStreak=0;eaten=0;over=false;$("overlay").hidden=true;renderScore();newRound()}
+function end(html){over=true;renderScore();$("panel").innerHTML=html+`<button class="go" id="again" type="button">Play again</button>`;$("overlay").hidden=false;$("again").onclick=start;$("again").focus()}
+function win(){end(`<div class="big">🦁</div><h2>You win! The whole pride is roaring!</h2><p>You reached 10 points and spotted ${right} kind lions in ${rounds} turns.</p>`)}
+function lose(){end(`<div class="big">🌧️</div><h2>Oh no, the savanna went dark.</h2><p>You ran out of points and ${eaten} ${eaten===1?"person was":"people were"} eaten. Kind words bring the sun back. Try again?</p>`)}
+
+$("next").onclick=newRound;
+$("hint").onclick=useHint;
+document.addEventListener("keydown",e=>{
+  if(over)return;
+  const i="ABC".indexOf(e.key.toUpperCase());
+  if(e.key.toUpperCase()==="H")useHint();
+  else if(i>=0&&!answered)answer(i);
+  else if((e.key==="Enter"||e.key===" ")&&answered&&document.activeElement!==$("next")){e.preventDefault();newRound()}
+});
+
+renderScore();newRound();
+$("panel").innerHTML=`<h2>Spot the Lion</h2><p>Three lions each say something, but what they say is a mystery. Only one of them is giving a compliment. Pick the wrong lion and it eats the person!</p>
+<ul class="rules"><li>You start with 5 points.</li><li>Press 💡 Hint to unlock one lion's words.</li><li>Pick the kind lion to get 1 point, and sometimes a Golden Roar gives you 2!</li><li>Pick the wrong lion and you lose 1 point.</li><li>Two wrong in a row and you lose 2 points.</li><li>Get to 10 to win. Drop to 0 and you lose.</li><li>The sky gets brighter as you win and darker as you lose.</li></ul>
+<button class="go" id="play" type="button">Start</button>`;
+$("play").onclick=start;
+</script>
+
+</body></html>

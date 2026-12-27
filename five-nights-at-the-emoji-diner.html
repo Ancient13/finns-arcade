@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Five Nights at the Emoji Diner</title>
+<meta name="claude:search" content="A five-night survival horror game in the style of Five Nights at Freddy's, played with emoji: a chick, bear, bunny and fox sneak down two hallways while you guard the doors, check lights and manage power. A sun lamp and a creeping moon add a twist. Dark spooky look, tap controls, gentle mode for less scary play.">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#000;height:100%}
+#app{max-width:520px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;background:#07080d;color:#ddd;font-family:system-ui,-apple-system,sans-serif;position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#hud{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-weight:700;font-size:15px;background:#0c0d14;border-bottom:1px solid #1d1f2b}
+#hud .pw{display:flex;align-items:center;gap:6px}
+#bar{width:70px;height:10px;border-radius:5px;background:#222;overflow:hidden}
+#barf{height:100%;width:100%;background:#4c4;transition:width .2s}
+#stage{display:flex;justify-content:center;align-items:center;gap:14px;padding:6px;font-size:26px;background:#0a0b11;border-bottom:1px solid #1d1f2b}
+#stage small{font-size:11px;letter-spacing:2px;color:#667}
+#stage span{transition:opacity .3s}
+#scene{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:6px;padding:8px}
+.win{position:relative;border:3px solid #23252f;border-radius:10px;overflow:hidden;background:#03040a}
+.win.lit{background:linear-gradient(#4a4220,#1d1909)}
+.win .lab{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:10px;letter-spacing:1px;color:#778;z-index:3}
+.occ{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:62px;filter:drop-shadow(0 0 12px #f22) saturate(.8);z-index:1;animation:flick 2.4s infinite}
+.occ.p2{font-size:34px;align-items:flex-start;padding-top:28%;opacity:.75}
+@keyframes flick{0%,92%,100%{opacity:1}94%{opacity:.5}96%{opacity:1}98%{opacity:.6}}
+.door{position:absolute;inset:0;z-index:2;background:repeating-linear-gradient(0deg,#3d414d 0 14px,#2a2d36 14px 16px);transform:translateY(-103%);transition:transform .22s}
+.door.closed{transform:none}
+.win::after{content:attr(data-b);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:56px;z-index:2;pointer-events:none}
+#mid{display:flex;flex-direction:column;border:3px solid #23252f;border-radius:10px;background:radial-gradient(#10121c,#050610);overflow:hidden}
+#sky{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;position:relative;overflow:hidden}
+#cel{font-size:26px;transition:font-size .2s,filter .2s;filter:drop-shadow(0 0 6px #88f)}
+#desk{padding:8px 6px;text-align:center;font-size:12px;line-height:1.35;min-height:84px;background:#0c0d14;border-top:2px solid #23252f;color:#aab}
+#desk b{display:block;font-size:26px}
+#ctrl{display:flex;gap:5px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0c0d14;border-top:1px solid #1d1f2b}
+.btn{flex:1;min-width:0;height:68px;border-radius:12px;border:2px solid #2d303c;background:#14151d;color:#fff;font-size:23px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;position:relative;overflow:hidden;cursor:pointer;font-family:inherit}
+.btn small{font-size:10px;letter-spacing:1px;color:#99a}
+.btn.on{background:#4d1a1a;border-color:#f55}
+.btn.lamp{flex:1.3;border-color:#a80;background:#2a2200}
+.btn.cd{opacity:.45}
+.fl{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:6}
+.ov{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;background:#05060b}
+.ov.show{display:flex}
+.ov h1{font-size:26px;margin:6px 0;letter-spacing:1px}
+.ov p,.ov li{font-size:14px;color:#aab;line-height:1.5}
+.ov ul{text-align:left;padding-left:18px;margin:8px 0}
+.big{font-size:42px;letter-spacing:6px;margin:6px 0}
+.pb{margin:6px;padding:14px 24px;font-size:18px;font-weight:700;border-radius:12px;border:2px solid #c33;background:#3a1010;color:#fff;cursor:pointer;font-family:inherit}
+.pb.alt{border-color:#445;background:#161824;font-size:14px;padding:10px 16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+label.tg{font-size:13px;color:#aab;display:flex;align-items:center;gap:6px;margin:4px 8px}
+#scare{background:#000;z-index:20}
+#scare.show{animation:redflash .25s 3}
+@keyframes redflash{50%{background:#a00}}
+#scEmoji{font-size:250px;line-height:1;filter:drop-shadow(0 0 30px #f00);animation:zoom .45s ease-out both}
+#scare:not(.soft) #scEmoji{animation:zoom .45s ease-out both,shake .07s infinite .45s}
+@keyframes zoom{from{transform:scale(.15)}to{transform:scale(1.1)}}
+@keyframes shake{0%{transform:translate(8px,-6px) scale(1.1)}50%{transform:translate(-8px,6px) scale(1.1)}100%{transform:translate(6px,8px) scale(1.1)}}
+#scBtns{display:none;flex-direction:column;align-items:center;margin-top:10px}
+#winov{background:linear-gradient(#0a0b18,#2a1a05)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<div id="app">
+  <div id="hud"><span id="clock">12 AM</span><span id="nightlab">Night 1</span><span class="pw">🔋 <span id="pct">100%</span><span id="bar"><div id="barf"></div></span></span></div>
+  <div id="stage"><small>STAGE</small><span id="s0">🐰</span><span id="s1">🦊</span><span id="s2">🐤</span><span id="s3">🐻</span></div>
+  <div id="scene">
+    <div class="win" id="winL"><div id="occL"></div><div class="door" id="drL"></div><div class="lab">LEFT HALL</div></div>
+    <div id="mid"><div id="sky"><span id="sunE" style="display:none">🌞</span><span id="cel">⭐</span></div><div id="desk"><b>🖥️</b><span id="msg">The diner is quiet… too quiet.</span></div></div>
+    <div class="win" id="winR"><div id="occR"></div><div class="door" id="drR"></div><div class="lab">RIGHT HALL</div></div>
+  </div>
+  <div id="ctrl">
+    <button class="btn" id="bdL">🚪<small>LEFT</small></button>
+    <button class="btn" id="blL">💡<small>LEFT</small></button>
+    <button class="btn" id="bsun">💫<small id="sunlab">STUN</small></button>
+    <button class="btn lamp" id="bshoo">✨<small id="shoolab">SHOO</small></button>
+    <button class="btn" id="blR">💡<small>RIGHT</small></button>
+    <button class="btn" id="bdR">🚪<small>RIGHT</small></button>
+  </div>
+  <div class="fl" id="flash"></div>
+
+  <div class="ov show" id="title">
+    <div class="big">🐤🐻🐰🦊</div>
+    <h1>Five Nights at the Emoji Diner</h1>
+    <div class="big" style="font-size:30px">🌞 🌚</div>
+    <ul>
+      <li>🐰🦊 sneak down the <b>LEFT</b> hall, 🐤🐻 down the <b>RIGHT</b>.</li>
+      <li>Tap 💡 to peek. Tap 🚪 to shut a door when someone's there. Both cost power!</li>
+      <li>💫 Stun freezes whatever is near, and sometimes it runs off crying 😭.</li>
+      <li>From night 2, 🌞 <b>burns your doors down</b> 🔥 and 🌚 creeps closer in the sky. Tap ✨ to make them both run away!</li>
+      <li>Survive until 6 AM before the battery dies.</li>
+    </ul>
+    <div class="row">
+      <label class="tg"><input type="checkbox" id="gentle"> 😌 Gentle mode (less scary)</label>
+      <label class="tg"><input type="checkbox" id="snd" checked> 🔊 Sound</label>
+    </div>
+    <button class="pb" id="goBtn">▶ Start Night 1</button>
+    <button class="pb alt" id="newBtn">New game</button>
+  </div>
+
+  <div class="ov" id="scare"><div id="scEmoji">🐻</div>
+    <div id="scBtns"><h1 id="scTxt">GAME OVER</h1><button class="pb" id="retry">↻ Try again</button></div>
+  </div>
+
+  <div class="ov" id="winov"><div class="big">🌞</div><h1 id="winH">6 AM</h1><p id="winP"></p><button class="pb" id="nextBtn">Next night ▶</button></div>
+</div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const HOUR=30, HOURS=['12 AM','1 AM','2 AM','3 AM','4 AM','5 AM'];
+const DEF=[
+ {id:'bunny',e:'🐰',side:'L',ai:[3,5,7,9,12],sIdx:0},
+ {id:'fox',e:'🦊',side:'L',ai:[0,3,6,9,13],shy:true,sIdx:1},
+ {id:'chick',e:'🐤',side:'R',ai:[2,5,7,9,12],sIdx:2},
+ {id:'bear',e:'🐻',side:'R',ai:[0,2,4,7,10],sIdx:3}
+];
+let G=null, prog=1, gentle=false, muted=false;
+try{prog=Math.min(5,Math.max(1,+localStorage.getItem('emojidiner_night')||1))}catch(e){}
+function save(){try{localStorage.setItem('emojidiner_night',prog)}catch(e){}}
+
+/* ---------- audio ---------- */
+let AC=null;
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+function tone(f,d,type,v,slide,delay){if(muted)return;const c=ac();if(!c)return;const t=c.currentTime+(delay||0);const o=c.createOscillator(),g=c.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(25,f+slide),t+d);const vol=(v||.15)*(gentle?.55:1);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d,v){if(muted)return;const c=ac();if(!c)return;const n=Math.floor(c.sampleRate*d),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=(Math.random()*2-1)*(1-i/n);const s=c.createBufferSource(),g=c.createGain();s.buffer=b;g.gain.value=(v||.3)*(gentle?.5:1);s.connect(g);g.connect(c.destination);s.start()}
+const SND={
+ step(){tone(90,.12,'triangle',.25,-30);tone(80,.12,'triangle',.2,-30,.28)},
+ far(){tone(70,.1,'triangle',.1,-20)},
+ breath(){tone(160,.5,'sawtooth',.05,-60)},
+ bang(){noise(.25,.5);tone(60,.25,'square',.3,-30)},
+ door(){tone(120,.15,'square',.12,-60)},
+ light(){tone(900,.05,'square',.04)},
+ sun(){tone(500,.5,'sine',.2,700);tone(750,.5,'sine',.15,500,.05)},
+ moon(){tone(110,1,'sawtooth',.12,-40);tone(116,1,'sawtooth',.1,-40)},
+ scare(){noise(.9,.7);tone(220,.9,'sawtooth',.4,-150);tone(233,.9,'square',.25,-150)},
+ out(){tone(300,.8,'sawtooth',.2,-250)},
+ music(){[392,330,262,330].forEach((f,i)=>tone(f,.25,'square',.08,0,i*.3))},
+ chime(){[523,659,784,1047].forEach((f,i)=>tone(f,.5,'sine',.18,0,i*.18))}
+};
+function snd(n){try{SND[n]&&SND[n]()}catch(e){}}
+
+/* ---------- game setup ---------- */
+function sunInterval(n){n=n||G.night;return Math.max(9,(32-n*4)+Math.random()*6)}
+function moonInterval(n){n=n||G.night;return Math.max(8,(30-n*4.5)+Math.random()*6)}
+function startNight(n){
+  G={night:n,t:0,power:100,doorL:false,doorR:false,lightL:false,lightR:false,cd:0,out:false,outT:0,musicOn:false,running:true,
+     brkL:0,brkR:0,cd2:0,sun:{active:false,level:0,next:sunInterval(n)+10,burnT:0},limit:Math.max(1.6,3.6-n*.3)*(gentle?1.6:1),
+     moon:{active:false,level:0,next:moonInterval(n)+6},
+     ents:DEF.map(d=>({...d,pos:0,doorT:0,stun:0,cry:0,tick:2+Math.random()*3}))};
+  $('nightlab').textContent='Night '+n;
+  ['title','scare','winov'].forEach(i=>$(i).classList.remove('show'));
+  $('scBtns').style.display='none';
+  say(n===1?'Watch the halls. Stay calm.':'Night '+n+'. They\u2019re getting bolder…');
+  last=performance.now();
+}
+let msgT=0;
+function say(t){$('msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>{if($('msg').textContent===t)$('msg').textContent='…'},5000)}
+
+/* ---------- actions ---------- */
+function toggle(k){
+  if(!G||!G.running||G.out)return;
+  if(k==='doorL'&&G.brkL>0||k==='doorR'&&G.brkR>0){say('🔥 That door is burnt down!');snd('bang');return}
+  G[k]=!G[k];
+  snd(k.startsWith('door')?'door':'light');
+}
+function flashFx(bg){const f=$('flash');f.style.background=bg;f.style.transition='none';f.style.opacity='.8';requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition='opacity .7s';f.style.opacity='0'}))}
+function stun(){
+  if(!G||!G.running||G.out||G.cd>0)return;
+  G.cd=6;G.power=Math.max(0,G.power-2.5);
+  let cried=null,stunned=false;
+  for(const a of G.ents){if(a.pos>=2){
+    if(Math.random()<.4){a.pos=0;a.doorT=0;a.stun=0;a.cry=10;cried=a}
+    else{a.stun=5;stunned=true}
+  }}
+  flashFx('radial-gradient(#fff,#9cf8)');
+  snd('sun');say(cried?'😭 '+cried.e+' ran away crying!':stunned?'💫 Stunned! But not for long…':'💫 Nothing to stun.');
+}
+function shoo(){
+  if(!G||!G.running||G.out||G.cd2>0)return;
+  G.cd2=10;G.power=Math.max(0,G.power-2);
+  const was=G.sun.active||G.moon.active;
+  G.sun.active=false;G.sun.level=0;G.sun.next=sunInterval();
+  G.moon.active=false;G.moon.level=0;G.moon.next=moonInterval();
+  flashFx('radial-gradient(#fff6b0,#c8f8)');
+  snd('sun');say(was?'✨ 🌞🌚 ran away!':'✨ Sparkles… nothing was there.');
+}
+function tryMove(a){
+  if(a.pos>=3||a.stun>0||a.cry>0)return;
+  if(a.shy&&(a.side==='L'?G.lightL:G.lightR))return;
+  let lvl=a.ai[G.night-1]*(gentle?.6:1);
+  if(a.id==='bear'&&G.power<25)lvl+=4;
+  if(Math.random()*20<lvl){
+    a.pos++;a.doorT=0;
+    const sd=a.side==='L'?'LEFT':'RIGHT';
+    if(a.pos===1){snd('far')}
+    else if(a.pos===2){snd('step');say('👣 Footsteps in the '+sd+' hall…')}
+    else if(a.pos===3){snd('breath');say('😰 Something is at the '+sd+' door!')}
+  }
+}
+function powerOut(){
+  G.out=true;G.outT=0;G.doorL=G.doorR=G.lightL=G.lightR=false;
+  for(const a of G.ents){if(a.pos>0&&a.id!=='bear')a.pos=0}
+  G.sun.active=false;G.moon.active=false;snd('out');say('⚡ Power out… it\u2019s so dark.');
+}
+function scare(e){
+  if(!G||!G.running)return;
+  G.running=false;snd('scare');
+  $('scEmoji').textContent=e;
+  const s=$('scare');s.classList.toggle('soft',gentle);s.classList.add('show');
+  $('scTxt').textContent=gentle?'Caught you! 😄':'GAME OVER';
+  setTimeout(()=>{$('scBtns').style.display='flex'},gentle?1000:1600);
+}
+function win(){
+  G.running=false;snd('chime');
+  const n=G.night;
+  if(n>=prog&&n<5){prog=n+1;save()}
+  const last5=n>=5;
+  $('winH').textContent=last5?'You survived all five nights! 🎉':'6 AM — Night '+n+' complete!';
+  $('winP').textContent=last5?'The sun is up and the diner is safe. 🐤🐻🐰🦊 all say goodbye.':'Sunlight pours in. Next night will be tougher…';
+  $('nextBtn').textContent=last5?'↻ Play again':'Next night ▶';
+  $('nextBtn').dataset.n=last5?1:n+1;
+  $('winov').classList.add('show');
+}
+
+/* ---------- loop ---------- */
+let last=0;
+function step(dt){
+  G.t+=dt;
+  if(G.t>=HOUR*6){win();return}
+  if(!G.out){
+    const d=.11+(G.doorL?.16:0)+(G.doorR?.16:0)+(G.lightL?.09:0)+(G.lightR?.09:0)+(G.moon.active?.12:0);
+    G.power-=d*dt*(1+(G.night-1)*.06)*(gentle?.8:1);
+    if(G.power<=0){G.power=0;powerOut()}
+  }else{
+    G.outT+=dt;
+    if(G.outT>6&&!G.musicOn){G.musicOn=true;say('🎵 Music is playing…')}
+    if(G.musicOn&&Math.floor(G.outT*1.5)!==Math.floor((G.outT-dt)*1.5))snd('music');
+    if(G.outT>(gentle?18:13)){scare('🐻');return}
+    return;
+  }
+  G.cd=Math.max(0,G.cd-dt);G.cd2=Math.max(0,G.cd2-dt);
+  G.brkL=Math.max(0,G.brkL-dt);G.brkR=Math.max(0,G.brkR-dt);
+  for(const a of G.ents){
+    if(a.cry>0)a.cry-=dt;
+    if(a.stun>0){a.stun-=dt;continue}
+    a.tick-=dt;
+    if(a.tick<=0){a.tick=3.2+Math.random()*1.6;tryMove(a)}
+    if(a.pos===3){
+      a.doorT+=dt;
+      const closed=a.side==='L'?G.doorL:G.doorR;
+      if(closed){if(a.doorT>1.8){a.pos=Math.random()<.5?1:0;a.doorT=0;snd('bang');say('🚪 BANG! It went away…')}}
+      else if(a.doorT>G.limit){scare(a.e);return}
+    }
+  }
+  if(G.night>=2){
+    const u=G.sun;
+    if(!u.active){u.next-=dt;if(u.next<=0){u.active=true;u.level=0;u.burnT=2;snd('moon');say('🌞 The sun is coming… it burns doors! ✨ to shoo it!')}}
+    else{
+      u.level+=dt*(100/(gentle?18:(13-G.night*.9)));
+      u.burnT-=dt;
+      if(u.burnT<=0){u.burnT=3;
+        if(G.doorL||G.doorR){if(G.doorL){G.doorL=false;G.brkL=15}else{G.doorR=false;G.brkR=15}snd('bang');say('🔥 The sun burnt a door down!')}}
+      if(u.level>=100){scare('🌞');return}
+    }
+  }
+  if(G.night>=2){
+    const m=G.moon;
+    if(!m.active){m.next-=dt;if(m.next<=0){m.active=true;m.level=0;snd('moon');say('🌚 The moon is creeping closer… use ✨ to shoo it!')}}
+    else{m.level+=dt*(100/(gentle?15:(11-G.night*.9)));if(m.level>=100){scare('🌚');return}}
+  }
+}
+let cache={};
+function setC(k,v,fn){if(cache[k]!==v){cache[k]=v;fn(v)}}
+function occ(side,lit){
+  let best=null;
+  for(const a of G.ents)if(a.side===side&&a.pos>=2&&(!best||a.pos>best.pos))best=a;
+  return lit&&best?`<div class="occ p${best.pos}">${best.e}${best.stun>0?'💫':''}</div>`:'';
+}
+function draw(){
+  const hr=Math.min(5,Math.floor(G.t/HOUR));
+  setC('clk',HOURS[hr],v=>$('clock').textContent=v);
+  const p=Math.max(0,Math.ceil(G.power));
+  setC('pct',p,v=>{$('pct').textContent=v+'%';$('barf').style.width=v+'%';$('barf').style.background=v>40?'#4c4':v>20?'#ca3':'#d33'});
+  setC('bL',G.brkL>0,v=>{$('winL').dataset.b=v?'🔥':'';$('bdL').style.opacity=v?.4:1});
+  setC('bR',G.brkR>0,v=>{$('winR').dataset.b=v?'🔥':'';$('bdR').style.opacity=v?.4:1});
+  setC('dL',G.doorL,v=>{$('drL').classList.toggle('closed',v);$('bdL').classList.toggle('on',v)});
+  setC('dR',G.doorR,v=>{$('drR').classList.toggle('closed',v);$('bdR').classList.toggle('on',v)});
+  setC('lL',G.lightL,v=>{$('winL').classList.toggle('lit',v);$('blL').classList.toggle('on',v)});
+  setC('lR',G.lightR,v=>{$('winR').classList.toggle('lit',v);$('blR').classList.toggle('on',v)});
+  setC('oL',occ('L',G.lightL),v=>$('occL').innerHTML=v);
+  setC('oR',occ('R',G.lightR),v=>$('occR').innerHTML=v);
+  for(const a of G.ents){setC('s'+a.sIdx,(a.pos===0?1:0)+(a.cry>0?'c':''),()=>{const el=$('s'+a.sIdx);el.style.opacity=a.pos===0?1:.12;el.textContent=a.e+(a.cry>0?'😭':'')})}
+  const cd=G.cd>0;
+  setC('cd',cd?Math.ceil(G.cd):0,v=>{$('sunlab').textContent=v?v+'s':'STUN';$('bsun').classList.toggle('cd',!!v)});
+  const se=$('sunE');
+  if(G.sun.active){se.style.display='';se.style.fontSize=(26+G.sun.level*1.1)+'px';se.style.filter='drop-shadow(0 0 '+(6+G.sun.level/4)+'px #fa0)'}else se.style.display='none';
+  setC('cd2',G.cd2>0?Math.ceil(G.cd2):0,v=>{$('shoolab').textContent=v?v+'s':'SHOO';$('bshoo').classList.toggle('cd',!!v)});
+  const cel=$('cel');
+  if(G.moon.active){cel.textContent='🌚';cel.style.fontSize=(26+G.moon.level*1.1)+'px';cel.style.filter='drop-shadow(0 0 '+(6+G.moon.level/4)+'px #a0f)'}
+  else if(cel.textContent==='🌚'){cel.textContent='⭐';cel.style.fontSize='26px';cel.style.filter='drop-shadow(0 0 6px #88f)'}
+  if(G.out){document.getElementById('scene').style.opacity=.35}else document.getElementById('scene').style.opacity=1;
+}
+function loop(ts){
+  requestAnimationFrame(loop);
+  if(!G||!G.running){last=ts;return}
+  const dt=Math.min(.1,(ts-last)/1000)*(window.__speed||1);last=ts;
+  step(dt);if(G&&G.running)draw();
+}
+requestAnimationFrame(loop);
+
+/* ---------- wiring ---------- */
+const press=(id,fn)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();ac();fn()});
+press('bdL',()=>toggle('doorL'));press('bdR',()=>toggle('doorR'));
+press('blL',()=>toggle('lightL'));press('blR',()=>toggle('lightR'));
+press('bsun',stun);press('bshoo',shoo);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();
+ if(k==='a')toggle('doorL');else if(k==='d')toggle('doorR');else if(k==='q')toggle('lightL');else if(k==='e')toggle('lightR');else if(k===' '){e.preventDefault();stun()}else if(k==='w')shoo()});
+function label(){$('goBtn').textContent='▶ '+(prog>1?'Continue — Night '+prog:'Start Night 1')}
+label();
+$('gentle').addEventListener('change',e=>{gentle=e.target.checked});
+$('snd').addEventListener('change',e=>{muted=!e.target.checked});
+$('goBtn').addEventListener('click',()=>{ac();startNight(prog)});
+$('newBtn').addEventListener('click',()=>{prog=1;save();label();ac();startNight(1)});
+$('retry').addEventListener('click',()=>startNight(G.night));
+$('nextBtn').addEventListener('click',e=>{const n=+e.target.dataset.n;if(n===1){prog=1;save()}startNight(n)});
+window.__dbg={get G(){return G},startNight,scare,win,stun,shoo};
+})();
+</script>
+</body>
+</html>

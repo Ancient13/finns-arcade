@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Beetle Beats</title>
+<meta name="claude:search" content="Beetle Beats is a touch and keyboard arcade game where you fly a cartoon bug with one big eye, catch glowing pollen to play synth notes, dodge spiders and raindrops, and beat a boss spider. A bright night-garden bug game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#0d2a24;overflow:hidden;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+</style></head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<canvas id="c" aria-label="Beetle Beats game"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H,S;
+function size(){const d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);W=innerWidth;H=innerHeight;S=Math.min(1.3,Math.max(.7,Math.min(W,H)/420))}
+addEventListener('resize',size);size();
+
+let ac;const notes=[262,311,349,392,466,523,466,392];let ni=0;
+function beep(f,d=.18,type='sawtooth',v=.12){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),l=ac.createBiquadFilter(),t=ac.currentTime;
+o.type=type;o.frequency.value=f;l.type='lowpass';l.frequency.setValueAtTime(2600,t);l.frequency.exponentialRampToValueAtTime(300,t+d);
+g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(l).connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+
+let state='title',score,hearts,level,p,target,things,hurt,spawn,boss,sparks,time=0,best=0;
+try{best=+localStorage.getItem('beetleBest')||0}catch(e){}
+function reset(){score=0;hearts=3;level=1;p={x:W/2,y:H*.75};target={x:p.x,y:p.y};things=[];sparks=[];hurt=0;spawn=0;boss=null}
+reset();
+
+function start(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();
+if(state!=='play'){reset();state='play'}}
+let drag=null;
+c.addEventListener('pointerdown',e=>{e.preventDefault();if(state!=='play'){if(time-endAt>.8)start();if(state!=='play')return}drag={x:e.clientX,y:e.clientY}});
+c.addEventListener('pointermove',e=>{if(!drag||state!=='play')return;target.x+=(e.clientX-drag.x)*1.35;target.y+=(e.clientY-drag.y)*1.35;drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
+const keys={};let endAt=-9;
+addEventListener('keydown',e=>{keys[e.key]=1;if((e.key===' '||e.key==='Enter')&&state!=='play')start();if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key]=0);
+
+const R=()=>Math.random();
+function add(type){things.push({type,x:30+R()*(W-60),y:-40,vy:(type==='rain'?260:type==='spider'?80:110)*(1+level*.08)*S,w:R()*6})}
+function burst(a,b,col){for(let i=0;i<10;i++)sparks.push({x:a,y:b,vx:(R()-.5)*220,vy:(R()-.5)*220,t:.5,col})}
+function damage(){if(hurt>0)return;hearts--;hurt=1.4;beep(90,.4,'square',.18);burst(p.x,p.y,'#ff6b6b');if(hearts<=0)end('lose')}
+function end(s){state=s;endAt=time;drag=null;if(score>best){best=score;try{localStorage.setItem('beetleBest',best)}catch(e){}}}
+
+function update(dt){
+ const k=420*dt;if(keys.ArrowLeft)target.x-=k;if(keys.ArrowRight)target.x+=k;if(keys.ArrowUp)target.y-=k;if(keys.ArrowDown)target.y+=k;
+ target.x=Math.max(25,Math.min(W-25,target.x));target.y=Math.max(90,Math.min(H-40,target.y));
+ p.x+=(target.x-p.x)*Math.min(1,dt*14);p.y+=(target.y-p.y)*Math.min(1,dt*14);
+ hurt-=dt;spawn-=dt;
+ if(spawn<=0){spawn=Math.max(.3,.7-level*.08);const r=R();
+  if(boss)add(r<.4?'gold':r<.7?'rain':'pollen');else add(r<.55?'pollen':r<.77?'rain':'spider')}
+ for(const t of things){t.y+=t.vy*dt;t.w+=dt*3;if(t.type==='spider')t.x+=Math.sin(t.w)*50*dt;
+  if(Math.hypot(t.x-p.x,t.y-p.y)<(t.type==='rain'?24:t.type==='spider'?36:40)*S){
+   if(t.type==='pollen'){t.dead=1;score++;beep(notes[ni++%8]);burst(t.x,t.y,'#ffd84d')}
+   else if(t.type==='gold'){t.dead=1;score+=2;boss.hp--;boss.flash=.25;beep(784,.35);burst(boss.x,boss.y,'#fff2a8');if(boss.hp<=0){beep(1046,.8);end('win')}}
+   else{t.dead=1;damage()}}}
+ things=things.filter(t=>!t.dead&&t.y<H+50);
+ if(!boss){const l=1+Math.floor(score/10);if(l>level&&l<4){level=l;beep(523,.5,'square')}
+  if(score>=30){boss={x:W/2,y:-80,hp:8,flash:0,w:0};things=[];beep(65,1.2,'sawtooth',.2)}}
+ else{boss.w+=dt;boss.flash-=dt;boss.y+=(130*S-boss.y)*dt;boss.x=W/2+Math.sin(boss.w*.9)*W*.33;
+  if(Math.hypot(boss.x-p.x,boss.y-p.y)<60*S)damage()}
+ for(const s of sparks){s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt}sparks=sparks.filter(s=>s.t>0);
+}
+
+function dot(a,b,r,col){x.fillStyle=col;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function oval(a,b,rx,ry,col,rot=0){x.fillStyle=col;x.beginPath();x.ellipse(a,b,rx,ry,rot,0,7);x.fill()}
+function line(pts,col,w){x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.beginPath();pts.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.stroke()}
+function shape(col,path){x.beginPath();path();x.fillStyle=col;x.fill();x.strokeStyle='#14202b';x.lineWidth=3;x.lineJoin='round';x.stroke()}
+function beetle(a,b,s){x.save();x.translate(a,b);x.scale(s,s);const w=Math.sin(time*14);
+ for(let i=0;i<3;i++){const y=-8+i*10,k=(i%2?-w:w)*4,pts=[[-10,y],[-28,y-4+k],[-36-i*2,y+12+k],[-43-i*2,y+13+k]];line(pts,'#14202b',10);line(pts,'#8e3fc0',5)}
+ shape('#f0505a',()=>x.roundRect(5,-48+w,16,44,8));
+ shape('#f0505a',()=>x.roundRect(-30,11,42,17,8));
+ shape('#ffd44d',()=>x.ellipse(-4,-4,22,25,0,0,7));
+ oval(-10,-15,7,5,'#fff6c2',-.5);
+ shape('#3f86f5',()=>x.arc(19,15,19,0,7));
+ dot(21,16,10,'#14202b');dot(17,11,4,'#fff');x.restore()}
+function spider(a,b,s,body){x.save();x.translate(a,b);x.scale(s,s);line([[0,-600],[0,-10]],'#ffffff55',1);
+ for(const d of[-1,1])for(let i=0;i<4;i++){const w=Math.sin(time*8+i)*3;line([[d*8,i*5-8],[d*24,i*10-22+w],[d*31,i*11-10+w]],'#1b1420',3.5)}
+ dot(0,0,17,body);for(const d of[-1,1]){dot(d*6,6,5,'#fff');dot(d*6,7,2.5,'#c0182b')}x.restore()}
+function glow(a,b,col){x.save();x.shadowColor=col;x.shadowBlur=18;dot(a,b,11*S,col);x.restore();dot(a-3*S,b-3*S,3*S,'#fff')}
+function text(t,b,s,col='#fff'){x.font=`800 ${s}px system-ui,sans-serif`;x.textAlign='center';x.fillStyle=col;x.fillText(t,W/2,b,W-24)}
+
+function draw(){
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#12243f');g.addColorStop(1,'#14503a');x.fillStyle=g;x.fillRect(0,0,W,H);
+ for(let i=0;i<30;i++)dot((i*137)%W,(i*89+time*(10+i%3*8))%H,1.5+i%3,'#ffffff22');
+ for(let i=0;i<W/22+1;i++)oval(i*22,H,8,26+(i*7)%22,'#1d6b3f',Math.sin(time+i)*.15);
+ for(const t of things){if(t.type==='pollen')glow(t.x,t.y,'#ffd84d');
+  else if(t.type==='gold'){glow(t.x,t.y,'#ff9f1c');x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(t.x,t.y,17*S,0,7);x.stroke()}
+  else if(t.type==='rain'){oval(t.x,t.y,6*S,12*S,'#6cc8ff')}
+  else spider(t.x,t.y,S,'#5b3b6e')}
+ if(boss){spider(boss.x,boss.y,2.5*S,boss.flash>0?'#fff':'#8b2f4f');x.fillStyle='#0006';x.fillRect(W/2-80,58,160,10);x.fillStyle='#ff5d73';x.fillRect(W/2-80,58,20*boss.hp,10)}
+ if(state!=='title'&&!(hurt>0&&Math.floor(time*12)%2))beetle(p.x,p.y,S);
+ for(const s of sparks)dot(s.x,s.y,3,s.col);
+ if(state==='play'){x.font='800 22px system-ui';x.textAlign='left';x.fillStyle='#ffd84d';x.fillText('● '+score,16,36);
+  x.textAlign='right';x.fillStyle='#ff6b81';x.fillText('♥'.repeat(Math.max(0,hearts)),W-16,36);
+  text(boss?'Catch GOLD to zap the spider!':'Level '+level,34,boss?14:18)}
+ else{x.fillStyle='#0007';x.fillRect(0,0,W,H);const m=H/2;
+  if(state==='title'){beetle(W/2,m-135,1.8*S);text('BEETLE BEATS',m,38,'#7dff9b');text('Drag to fly (or use arrow keys)',m+38,17);text('Catch pollen. Dodge rain and spiders.',m+64,17);text('Tap to start',m+118,24,'#ffd84d')}
+  else{text(state==='win'?'YOU WIN! 🎉':'Oh no, squished!',m-30,34,state==='win'?'#7dff9b':'#ff8fa0');text('Score '+score+'   Best '+best,m+14,20);text('Tap to play again',m+70,22,'#ffd84d')}}
+}
+let last=performance.now();
+function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;time+=dt;if(state==='play')update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>

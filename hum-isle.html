@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hum Isle</title>
+<meta name="claude:search" content="Hum Isle is a small music-and-collecting game. You place cute emoji monsters on a grid island and each one sings a note in a looping beat. Monsters with opposite charges next to each other earn bonus coins, so you arrange them to build a bigger song. Also described as an idle music island builder.">
+<style>
+:root{--bg:#1b1330;--panel:#2a1f4a;--ink:#fff;--soft:#b9a9e8;--pos:#ffd166;--neg:#6ee7f9;--good:#7CFC9a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(circle at 50% 0,#3a2870,var(--bg) 60%);color:var(--ink);font-family:system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<style>
+header{width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center;padding:12px 4px 6px}
+h1{font-size:22px;margin:0}
+.coins{font-size:20px;font-weight:700;color:var(--pos)}
+.sub{width:100%;max-width:460px;font-size:13px;color:var(--soft);padding:0 4px 8px;display:flex;justify-content:space-between;gap:8px}
+button{font:inherit;color:inherit;cursor:pointer}
+.mute{background:var(--panel);border:0;border-radius:10px;padding:4px 10px}
+</style>
+<header><h1>🏝️ Hum Isle</h1><div class="coins">🪙 <span id="coins">0</span></div></header>
+<div class="sub"><span id="rate">Earning 0 / beat</span><button class="mute" id="mute">🔊 Sound on</button></div>
+
+<style>
+.beat{width:100%;max-width:460px;display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:0 4px 8px}
+.beat i{height:8px;border-radius:4px;background:#46397a;transition:background .08s}
+.beat i.on{background:var(--pos)}
+.island{width:100%;max-width:460px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:12px;border-radius:24px;background:linear-gradient(#4aa86a,#2f7d4d);box-shadow:0 8px 0 #1f5a37}
+.cell{aspect-ratio:1;border:2px dashed rgba(255,255,255,.35);border-radius:16px;background:rgba(0,0,0,.18);position:relative;display:flex;align-items:center;justify-content:center;font-size:34px;padding:0}
+.cell.sel{border-color:#fff;background:rgba(255,255,255,.22)}
+.cell.has{border-style:solid;border-color:rgba(255,255,255,.5);background:rgba(255,255,255,.18)}
+.cell .e{display:block;transition:transform .12s}
+.cell.sing .e{transform:scale(1.35) rotate(-8deg)}
+.badge{position:absolute;top:2px;left:4px;font-size:12px;font-weight:800}
+.lvl{position:absolute;bottom:2px;right:5px;font-size:11px;font-weight:700;background:#0006;border-radius:6px;padding:0 4px}
+.boost{position:absolute;bottom:2px;left:4px;font-size:11px;color:var(--good);font-weight:800}
+.pop{position:absolute;top:-4px;font-size:13px;font-weight:800;color:var(--pos);pointer-events:none;animation:up .8s forwards}
+@keyframes up{to{transform:translateY(-26px);opacity:0}}
+</style>
+<div class="beat" id="beat"></div>
+<div class="island" id="island"></div>
+
+<style>
+.info{width:100%;max-width:460px;min-height:64px;margin-top:12px;background:var(--panel);border-radius:16px;padding:10px 12px;font-size:14px}
+.row{display:flex;gap:8px;margin-top:8px}
+.act{flex:1;border:0;border-radius:12px;padding:8px;background:#5b46b0;font-weight:700}
+.act.red{background:#a03a55}
+.act:disabled{opacity:.4}
+.shop{width:100%;max-width:460px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 16px}
+.card{background:var(--panel);border:2px solid transparent;border-radius:14px;padding:8px 4px;text-align:center;font-size:12px}
+.card b{display:block;font-size:13px}
+.card .big{font-size:30px;display:block}
+.card.pick{border-color:#fff}
+.card.poor{opacity:.5}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+</style>
+<div class="info" id="info">Tap a monster below, then tap a spot on the island to place it.</div>
+<div class="shop" id="shop"></div>
+
+<script>
+(function(){
+"use strict";
+var MONS=[
+ {id:"bloop",e:"🐙",name:"Bloop",cost:20,ch:1,wave:"sine",f:110,steps:[0,4],tag:"deep bass"},
+ {id:"ribbo",e:"🐸",name:"Ribbo",cost:30,ch:1,wave:"square",f:220,steps:[2,6],tag:"croak"},
+ {id:"buzzby",e:"🐝",name:"Buzzby",cost:60,ch:1,wave:"sawtooth",f:330,steps:[1,3,5,7],tag:"buzz"},
+ {id:"spikle",e:"🦔",name:"Spikle",cost:30,ch:-1,wave:"triangle",f:262,steps:[0,3,6],tag:"plink"},
+ {id:"hootle",e:"🦉",name:"Hootle",cost:50,ch:-1,wave:"sine",f:392,steps:[2,5],tag:"hoot"},
+ {id:"mushpa",e:"🍄",name:"Mushpa",cost:80,ch:-1,wave:"triangle",f:523,steps:[1,4,7],tag:"bell"}
+];
+var COLS=5,ROWS=4,N=COLS*ROWS,BPM=120;
+var st={coins:30,cells:[],mute:false};
+for(var i=0;i<N;i++)st.cells.push(null);
+var pick=null,selCell=-1,step=-1,ctx=null;
+
+var $=function(id){return document.getElementById(id)};
+var byId=function(id){return MONS.filter(function(m){return m.id===id})[0]};
+
+function nbrs(i){
+ var r=Math.floor(i/COLS),c=i%COLS,o=[];
+ if(r>0)o.push(i-COLS);if(r<ROWS-1)o.push(i+COLS);
+ if(c>0)o.push(i-1);if(c<COLS-1)o.push(i+1);
+ return o;
+}
+function mult(i){
+ var me=st.cells[i];if(!me)return 1;
+ var m=byId(me.id),n=0;
+ nbrs(i).forEach(function(j){var o=st.cells[j];if(o&&byId(o.id).ch!==m.ch)n++});
+ return 1+0.5*n;
+}
+function perPlay(i){var me=st.cells[i];return me.lvl*mult(i)}
+function perBeatRate(){
+ var t=0;
+ st.cells.forEach(function(c,i){if(c)t+=byId(c.id).steps.length*perPlay(i)});
+ return t/8;
+}
+function fmt(n){return n%1===0?String(n):n.toFixed(1)}
+
+function audio(){
+ if(ctx)return;
+ try{var A=window.AudioContext||window.webkitAudioContext;ctx=new A()}catch(e){ctx=null}
+}
+function sound(m,lvl){
+ if(!ctx||st.mute)return;
+ try{
+  var o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;
+  o.type=m.wave;o.frequency.value=m.f*(1+0.06*(lvl-1));
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.18,t+0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+0.35);
+  o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+0.4);
+ }catch(e){}
+}
+
+function build(){
+ var b=$("beat");b.innerHTML="";
+ for(var s=0;s<8;s++){b.appendChild(document.createElement("i"))}
+ var isl=$("island");isl.innerHTML="";
+ for(var i=0;i<N;i++){
+  var btn=document.createElement("button");btn.className="cell";btn.dataset.i=i;
+  btn.addEventListener("click",(function(k){return function(){tapCell(k)}})(i));
+  isl.appendChild(btn);
+ }
+ var sh=$("shop");sh.innerHTML="";
+ MONS.forEach(function(m){
+  var d=document.createElement("button");d.className="card";d.dataset.id=m.id;
+  d.innerHTML='<span class="big">'+m.e+'</span><b>'+m.name+'</b><span class="'+(m.ch>0?"pos":"neg")+'">'+(m.ch>0?"⚡ plus":"❄ minus")+'</span><br>🪙 '+m.cost;
+  d.addEventListener("click",function(){audio();pick=(pick===m.id?null:m.id);selCell=-1;render();
+   $("info").textContent=pick?("Placing "+m.name+" ("+m.tag+"). Tap an empty spot on the island."):"Tap a monster below, then tap a spot on the island to place it."});
+  sh.appendChild(d);
+ });
+ $("mute").addEventListener("click",function(){st.mute=!st.mute;render()});
+}
+
+function tapCell(i){
+ audio();
+ var c=st.cells[i];
+ if(!c){
+  if(!pick){$("info").textContent="Pick a monster from the shop first.";return}
+  var m=byId(pick);
+  if(st.coins<m.cost){$("info").textContent="Not enough coins yet. Wait for the beat to earn more.";return}
+  st.coins-=m.cost;st.cells[i]={id:m.id,lvl:1};selCell=i;pick=null;
+  sound(m,1);render();showCell(i);return;
+ }
+ selCell=(selCell===i?-1:i);pick=null;render();
+ if(selCell>=0)showCell(i);else $("info").textContent="Tap a monster below, then tap a spot on the island to place it.";
+}
+
+function showCell(i){
+ var c=st.cells[i];if(!c)return;
+ var m=byId(c.id),up=Math.round(m.cost*c.lvl*1.5),sell=Math.floor(m.cost*c.lvl/2);
+ var inf=$("info");
+ inf.innerHTML="<b>"+m.e+" "+m.name+"</b> · level "+c.lvl+" · sings "+m.steps.length+"× per loop · +"+fmt(perPlay(i))+" per note"+
+  "<br><span class='"+(m.ch>0?"pos":"neg")+"'>"+(m.ch>0?"Plus":"Minus")+" charge</span>: neighbours with the opposite charge give +50% each."+
+  "<div class='row'><button class='act' id='up'>Upgrade 🪙 "+up+"</button><button class='act red' id='sell'>Sell 🪙 "+sell+"</button></div>";
+ var u=$("up");u.disabled=st.coins<up;
+ u.addEventListener("click",function(){if(st.coins>=up){st.coins-=up;c.lvl++;render();showCell(i)}});
+ $("sell").addEventListener("click",function(){st.coins+=sell;st.cells[i]=null;selCell=-1;render();
+  $("info").textContent="Sold. Tap a monster below to place another."});
+}
+
+function render(){
+ $("coins").textContent=fmt(Math.floor(st.coins*10)/10);
+ $("rate").textContent="Earning "+fmt(Math.round(perBeatRate()*100)/100)+" per beat";
+ $("mute").textContent=st.mute?"🔇 Sound off":"🔊 Sound on";
+ var cs=$("island").children;
+ for(var i=0;i<N;i++){
+  var el=cs[i],c=st.cells[i];
+  el.className="cell"+(c?" has":"")+(i===selCell?" sel":"");
+  if(c){
+   var m=byId(c.id),mu=mult(i);
+   el.innerHTML='<span class="e">'+m.e+'</span><span class="badge '+(m.ch>0?"pos":"neg")+'">'+(m.ch>0?"+":"−")+'</span>'+
+    (c.lvl>1?'<span class="lvl">L'+c.lvl+'</span>':'')+(mu>1?'<span class="boost">×'+mu+'</span>':'');
+  }else el.innerHTML="";
+ }
+ var cards=$("shop").children;
+ for(var k=0;k<cards.length;k++){
+  var mm=MONS[k];cards[k].className="card"+(pick===mm.id?" pick":"")+(st.coins<mm.cost?" poor":"");
+ }
+}
+
+function tick(){
+ step=(step+1)%8;
+ var bs=$("beat").children;
+ for(var s=0;s<8;s++)bs[s].className=(s===step?"on":"");
+ var cs=$("island").children,gain=0;
+ for(var i=0;i<N;i++){
+  var c=st.cells[i];if(!c)continue;
+  var m=byId(c.id);
+  if(m.steps.indexOf(step)>=0){
+   var v=perPlay(i);gain+=v;sound(m,c.lvl);
+   var el=cs[i];el.classList.add("sing");
+   var p=document.createElement("span");p.className="pop";p.textContent="+"+fmt(v);el.appendChild(p);
+   (function(e,pp){setTimeout(function(){e.classList.remove("sing");if(pp.parentNode)pp.parentNode.removeChild(pp)},300)})(el,p);
+  }
+ }
+ if(gain>0){st.coins+=gain;
+  $("coins").textContent=fmt(Math.floor(st.coins*10)/10);
+  var cards=$("shop").children;
+  for(var k=0;k<cards.length;k++){cards[k].classList.toggle("poor",st.coins<MONS[k].cost)}
+ }
+}
+
+function start(saved){
+ if(saved&&saved.cells&&saved.cells.length===N){st=saved}
+ build();render();
+ setInterval(tick,60000/BPM/2);
+ try{if(window.claude&&window.claude.hot&&window.claude.hot.snapshot)window.claude.hot.snapshot(function(){return st})}catch(e){}
+}
+var hot=window.claude&&window.claude.hot;
+if(hot&&hot.ready){hot.ready(function(d){start(d&&d.cells?d:null)})}else{start(null)}
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>First Person: Survive the Wave 🌊</title>
+<meta name="claude:search" content="A first person 3D hide and survive building game. You walk on a beach, wall yourself into a shelter with wood, stone and steel, and hide from a giant wave next to an AI robot builder. Includes a 10,000 block bunker.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#aee0ff;font:16px system-ui,sans-serif;color:#12324a;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{display:block;touch-action:none}
+#top{position:fixed;top:8px;left:8px;right:8px;text-align:center;background:#fffd;border-radius:12px;padding:6px}
+#say{font-weight:700}
+#x{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#fff;font-size:28px;text-shadow:0 0 3px #000;pointer-events:none}
+#wet{position:fixed;inset:0;background:#0a6fd6;opacity:0;pointer-events:none;transition:opacity .3s}
+button{font:700 15px system-ui;border:0;border-radius:12px;background:#fffe;color:#12324a;padding:10px;min-width:96px;touch-action:none}
+button:disabled{opacity:.4}
+#pad{position:fixed;left:14px;bottom:24px;width:120px;height:120px;border-radius:50%;background:#fff7;touch-action:none}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#fff}
+#acts{position:fixed;right:10px;bottom:20px;display:flex;flex-direction:column;gap:7px}
+#go{background:#0a6fd6;color:#fff}#mega{background:#063c78;color:#fff}
+#menu{position:fixed;left:10px;bottom:160px;display:flex;flex-direction:column;gap:7px}
+</style>
+</head>
+<body>
+<div id="x">+</div><div id="wet"></div>
+<div id="top"><div id="info"></div><div id="say"></div><div id="safe"></div></div>
+<div id="menu"><button id="go">🌊 Send wave</button><button id="mega">🌊 10,000!</button></div>
+<div id="pad"><div id="knob"></div></div>
+<div id="acts"><button id="mat"></button><button id="up">🛖 Roof</button><button id="del">⛏️ Break</button><button id="put">🧱 Place</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const M={wood:{e:'🪵',hp:2,col:0xb7793e},stone:{e:'🪨',hp:5,col:0x8d96a0},steel:{e:'🔩',hp:12,col:0x4d6478}};
+const R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0xaee0ff);
+const cam=new THREE.PerspectiveCamera(75,1,.1,400);cam.rotation.order='YXZ';
+S.add(new THREE.HemisphereLight(0xffffff,0x887755,.85));
+const sun=new THREE.DirectionalLight(0xffffff,.55);sun.position.set(-4,10,6);S.add(sun);
+const ground=new THREE.Mesh(new THREE.BoxGeometry(90,1,120),new THREE.MeshLambertMaterial({color:0xe8c678}));ground.position.set(13,-.5,0);S.add(ground);
+const grid=new THREE.GridHelper(40,40,0xc9a65c,0xc9a65c);grid.position.y=.01;S.add(grid);
+const water=new THREE.Mesh(new THREE.BoxGeometry(60,1,120),new THREE.MeshLambertMaterial({color:0x1f86d0,transparent:true,opacity:.7}));S.add(water);
+const cube=new THREE.BoxGeometry(.97,.97,.97),dummy=new THREE.Object3D(),colr=new THREE.Color();
+const world=new THREE.InstancedMesh(cube,new THREE.MeshLambertMaterial(),24000);world.frustumCulled=false;S.add(world);
+colr.setHex(0);world.setColorAt(0,colr);
+const blocks=new Map(),K=(x,y,z)=>x+','+y+','+z,has=(x,y,z)=>blocks.has(K(x,y,z));
+function draw(){
+  let i=0;
+  for(const [k,t] of blocks){
+    const [x,y,z]=k.split(',').map(Number);
+    dummy.position.set(x+.5,y+.5,z+.5);dummy.updateMatrix();world.setMatrixAt(i,dummy.matrix);
+    colr.setHex(M[t].col);if((x+y+z)&1)colr.multiplyScalar(.86);world.setColorAt(i,colr);i++;
+  }
+  world.count=i;world.instanceMatrix.needsUpdate=true;world.instanceColor.needsUpdate=true;
+}
+function emoji(t){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  g.font='100px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(t,64,70);
+  return new THREE.CanvasTexture(c);
+}
+const F={ok:emoji('🤖'),dead:emoji('💀'),win:emoji('🥳')};
+const bot=new THREE.Sprite(new THREE.SpriteMaterial({map:F.ok,depthTest:false}));S.add(bot);
+let me,yaw,pitch,tool='steel',phase,mega=false,fore,wave,t0,debris=[],aiPos,judged,result;
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const say=t=>$('say').textContent=t;
+
+// ---- wave rules: the wave covers everything, so only a sealed hiding place is dry ----
+function hit(){ // only the 10,000 wave smashes things, and never the bunker
+  const broken=new Set();
+  if(mega)for(const k of blocks.keys())if(!fort.has(k))broken.add(k);
+  return broken;
+}
+// can water flow from the open sea to this person (feet and head)?
+function leak(person,broken){ // null = sealed, otherwise the path the water takes
+  let lo=[99,99],hi=[-99,-99],top=0;
+  for(const k of blocks.keys()){if(broken.has(k))continue;const [x,y,z]=k.split(',').map(Number);lo=[Math.min(lo[0],x),Math.min(lo[1],z)];hi=[Math.max(hi[0],x),Math.max(hi[1],z)];top=Math.max(top,y)}
+  const solid=(x,y,z)=>y<0||has(x,y,z)&&!broken.has(K(x,y,z));
+  const todo=[[person.x,person.y,person.z,null],[person.x,person.y+1,person.z,null]],seen=new Set();
+  for(let i=0;i<todo.length;i++){
+    const n=todo[i],[x,y,z]=n,k=K(x,y,z);
+    if(seen.has(k)||solid(x,y,z))continue;
+    if(x<lo[0]||x>hi[0]||z<lo[1]||z>hi[1]||y>top||seen.size>6000){const path=[];for(let c=n;c;c=c[3])path.unshift(c);return path}
+    seen.add(k);
+    for(const [a,b,c] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])todo.push([x+a,y+b,z+c,n]);
+  }
+  return null;
+}
+const dry=(person,broken)=>!leak(person,broken);
+// red box on the gap, checked while you build
+const mark=new THREE.Mesh(new THREE.BoxGeometry(.6,.6,.6),new THREE.MeshBasicMaterial({color:0xff2222,transparent:true,opacity:.7,depthTest:false}));S.add(mark);
+let checked=0;
+function check(){
+  const c=cell(),path=leak(c,hit());
+  $('safe').textContent=path?'⚠️ HOLE: water can get in':'✅ Sealed: you are safe';
+  $('safe').style.color=path?'#c00':'#087a2a';
+  // once you are mostly walled in, point at the gap
+  const walls=([x,y,z])=>[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].filter(([a,b,d])=>y+b<0||has(x+a,y+b,z+d)).length;
+  const mine=q=>q[0]===c.x&&q[2]===c.z&&(q[1]===c.y||q[1]===c.y+1);
+  const shut=walls([c.x,c.y,c.z])+walls([c.x,c.y+1,c.z]);
+  const gap=path&&shut>=6&&path.find(q=>!mine(q));
+  mark.visible=!!gap;if(gap)mark.position.set(gap[0]+.5,gap[1]+.5,gap[2]+.5);
+}
+const fort=new Set();
+function bunker(z0){ // about 10,000 steel blocks with a hiding room in the middle
+  for(let x=-2;x<18;x++)for(let y=0;y<20;y++)for(let z=z0;z<z0+25;z++){
+    if(x>=8&&x<12&&y<3&&z>=z0+10&&z<z0+14)continue;
+    blocks.set(K(x,y,z),'steel');fort.add(K(x,y,z));
+  }
+}
+function aiBuild(){
+  if(mega){bunker(-42);aiPos={x:9,y:0,z:-31};return}
+  // a one-person hideout, with a front wall thick enough for the forecast
+  const t=fore.p<5?'stone':'steel',thick=Math.max(1,Math.ceil((fore.p-M[t].hp+1)/M[t].hp)+(fore.p>=M[t].hp?1:0));
+  aiPos={x:5,y:0,z:-6};
+  for(let x=aiPos.x-thick;x<=aiPos.x+1;x++)for(let y=0;y<3;y++)for(let z=-7;z<=-5;z++)
+    if(!(x===aiPos.x&&z===-6&&y<2))blocks.set(K(x,y,z),t);
+}
+function newRound(big){
+  mega=big;phase='build';blocks.clear();fort.clear();debris.forEach(d=>S.remove(d.m));debris=[];
+  me={x:4.5,y:0,z:.5};yaw=Math.PI/2+.25;pitch=-.35;fore={p:rnd(6,20)};
+  aiBuild();draw();
+  bot.material.map=F.ok;bot.scale.setScalar(mega?3:.9);bot.position.set(aiPos.x+.5,aiPos.y+1,aiPos.z+.5);
+  water.visible=false;$('wet').style.opacity=0;
+  $('info').textContent=mega?'🌊 10,000 WAVE · no coins':'🌊 A wave is coming · no coins';
+  say(mega?'🏰 You are hiding inside the 10,000 bunker. Send the wave!':'HIDE! Wall yourself in, then tap 🛖 Roof.');
+  $('mega').hidden=mega;
+  if(mega){bunker(-12);draw();me={x:9.5,y:0,z:.5};yaw=Math.PI/2;pitch=0}
+  ui();
+}
+function ui(){
+  $('mat').textContent=M[tool].e+' '+tool;
+  for(const id of ['up','del','put','mega'])$(id).disabled=phase!=='build';
+  $('go').disabled=phase==='wave';$('go').textContent=phase==='end'?'➡️ Next round':'🌊 Send wave';
+}
+function aim(){
+  const d=new THREE.Vector3(0,0,-1).applyEuler(cam.rotation);let prev=null;
+  for(let s=.1;s<8;s+=.04){
+    const c=[cam.position.x+d.x*s,cam.position.y+d.y*s,cam.position.z+d.z*s].map(Math.floor);
+    if(c[1]<0)return {hit:null,free:prev};
+    if(has(...c))return {hit:c,free:prev};
+    prev=c;
+  }
+  return {};
+}
+const cell=()=>({x:Math.floor(me.x),y:Math.round(me.y),z:Math.floor(me.z)});
+function put(){
+  const {free}=aim();if(!free)return say('Look at the ground or a block, closer.');
+  const [x,y,z]=free,c=cell();
+  if(x===c.x&&z===c.z&&(y===c.y||y===c.y+1))return say('You are standing there. Aim next to you.');
+  if(y>=20||Math.abs(z)>18||Math.abs(x)>18)return say('Too far.');
+  blocks.set(K(x,y,z),tool);draw();
+}
+function del(){const {hit:h}=aim();if(h){blocks.delete(K(...h));draw()}}
+function roof(){
+  const c=cell();if(has(c.x,c.y+2,c.z))return say('You already have a roof here.');
+  blocks.set(K(c.x,c.y+2,c.z),tool);draw();say('🛖 Roof on. Any gaps in your walls?');
+}
+function send(){
+  wave={h:mega?18:rnd(6,8),p:mega?10000:fore.p+rnd(-3,4)};
+  const c=cell();me.y=c.y;
+  const broken=hit();check();
+  result={broken,alive:dry(c,broken),bot:dry(aiPos,broken)};
+  judged=false;phase='wave';t0=performance.now();water.visible=true;
+  say('🌊 HERE IT COMES! Stay hidden!');ui();
+}
+function judge(){
+  judged=true;
+  let n=0;
+  for(const k of result.broken){
+    const t=blocks.get(k);blocks.delete(k);
+    if(n++<250){const [x,y,z]=k.split(',').map(Number),m=new THREE.Mesh(cube,new THREE.MeshLambertMaterial({color:M[t].col}));m.position.set(x+.5,y+.5,z+.5);S.add(m);
+      debris.push({m,x:6+Math.random()*6,y:Math.random()*5,z:(Math.random()-.5)*5})}
+  }
+  draw();
+}
+function end(){
+  phase='end';
+  bot.material.map=result.bot?F.win:F.dead;
+  say(`${result.alive?'🥳 You stayed hidden and SURVIVED!':'💀 SPLASH! Water got in through a hole.'} AI 🤖 ${result.bot?'survived':'got splashed'}. `);ui();
+}
+// ---- movement ----
+const move={x:0,y:0},keys={};
+function walk(dt){
+  let f=-move.y+((keys.w||keys.arrowup)?1:0)-((keys.s||keys.arrowdown)?1:0),r=move.x+((keys.d||keys.arrowright)?1:0)-((keys.a||keys.arrowleft)?1:0);
+  const l=Math.max(1,Math.hypot(f,r)),v=4.5*dt/l;
+  const dx=(-Math.sin(yaw)*f+Math.cos(yaw)*r)*v,dz=(-Math.cos(yaw)*f-Math.sin(yaw)*r)*v;
+  for(const [ax,d] of [['x',dx],['z',dz]]){
+    if(!d)continue;
+    const n={x:me.x,z:me.z};n[ax]+=d;
+    if(Math.abs(n.x)>19||Math.abs(n.z)>19&&!mega)continue;
+    const x=Math.floor(n.x+(ax==='x'?Math.sign(d)*.25:0)),z=Math.floor(n.z+(ax==='z'?Math.sign(d)*.25:0)),y=Math.floor(me.y+.01);
+    if(!has(x,y,z)&&!has(x,y+1,z))me[ax]=n[ax];
+    else if(has(x,y,z)&&!has(x,y+1,z)&&!has(x,y+2,z)){me.y=y+1;me[ax]=n[ax]}
+  }
+  const x=Math.floor(me.x),z=Math.floor(me.z);
+  let floor=Math.floor(me.y+.01);while(floor>0&&!has(x,floor-1,z))floor--;
+  me.y=Math.max(floor,me.y-9*dt);
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(phase==='build'&&now-checked>300){checked=now;check()}
+  if(phase==='build'||phase==='end'&&result.alive)walk(dt);
+  if(phase!=='build'){
+    const front=-35+(now-t0)*.011,h=wave.h;
+    water.visible=!(result.alive&&front>=me.x-2);water.scale.y=h;water.position.set(Math.min(front,30)-30,h/2,0);
+    if(!judged&&front>=-2)judge();
+    if(judged){
+      if(!result.alive)me.y=Math.max(0,me.y-7*dt);
+      if(!result.alive&&front>=me.x){me.x+=3*dt;$('wet').style.opacity=.65}
+    }
+    if(phase==='wave'&&front>32)end();
+  }
+  for(const d of debris)if(d.m.position.y>.5||d.x>.1){d.y-=12*dt;d.m.position.x+=d.x*dt;d.m.position.y=Math.max(.5,d.m.position.y+d.y*dt);d.m.position.z+=d.z*dt;d.m.rotation.x+=d.z*dt;d.m.rotation.z-=d.x*dt*.3;if(d.m.position.y===.5){d.x*=.93;d.z*=.9;d.y=0}}
+  cam.position.set(me.x,me.y+1.6,me.z);cam.rotation.set(pitch,yaw,0);
+  R.render(S,cam);requestAnimationFrame(frame);
+}
+function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+// look: drag the view
+let look=null;
+R.domElement.onpointerdown=e=>{look={id:e.pointerId,x:e.clientX,y:e.clientY};R.domElement.setPointerCapture(e.pointerId)};
+R.domElement.onpointermove=e=>{if(!look||e.pointerId!==look.id)return;yaw-=(e.clientX-look.x)*.006;pitch=Math.max(-1.5,Math.min(1.4,pitch-(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY};
+R.domElement.onpointerup=R.domElement.onpointercancel=e=>{if(look&&e.pointerId===look.id)look=null};
+// walk: thumb stick
+const pad=$('pad');let stick=null;
+function steer(e){
+  const r=pad.getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.max(1,Math.hypot(x,y));
+  move.x=x/l;move.y=y/l;$('knob').style.transform=`translate(${move.x*35}px,${move.y*35}px)`;
+}
+pad.onpointerdown=e=>{stick=e.pointerId;pad.setPointerCapture(stick);steer(e)};
+pad.onpointermove=e=>{if(e.pointerId===stick)steer(e)};
+pad.onpointerup=pad.onpointercancel=()=>{stick=null;move.x=move.y=0;$('knob').style.transform=''};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('keyup',e=>delete keys[e.key.toLowerCase()]);
+const press=(id,f)=>$(id).onpointerdown=e=>{e.preventDefault();if(!$(id).disabled)f()};
+press('put',put);press('del',del);press('up',roof);
+press('mat',()=>{const k=Object.keys(M);tool=k[(k.indexOf(tool)+1)%3];ui()});
+$('go').onclick=()=>phase==='build'?send():newRound(false);
+$('mega').onclick=()=>newRound(true);
+newRound(false);requestAnimationFrame(frame);
+</script>
+</body>
+</html>

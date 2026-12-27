@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Defend the Dead Fish</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#05070d;color:#eee;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas{display:block;position:fixed;inset:0}
+#hud{position:fixed;top:8px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:18px;pointer-events:none}
+#bar{position:fixed;bottom:10px;left:6px;right:6px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#bar button{font-size:11px;padding:7px 2px;overflow:hidden;border-radius:16px;border:2px solid #555;background:#222;color:#fff;line-height:1.3}
+#bar button.sel{border-color:#ffd84d;background:#4a3b12}
+#msg{position:fixed;bottom:156px;width:100%;text-align:center;font-size:14px;color:#ffd84d;pointer-events:none}
+button:disabled{opacity:.4}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000d;text-align:center;padding:24px}
+.big{font-size:90px;transform:scaleY(-1)}h1{color:#ff4d4d;font-size:30px}p{max-width:320px;line-height:1.5}
+.screen button{font-size:22px;padding:12px 34px;border-radius:30px;border:0;background:#c62828;color:#fff}
+.hide{display:none}
+</style></head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<canvas id="c"></canvas>
+<div id="hud"><span id="hp"></span><span id="wv"></span><span id="co"></span></div>
+<div id="msg"></div>
+<div id="bar"></div>
+<div class="screen" id="screen"><div class="big">🐟</div><h1 id="title">Defend the Dead Fish</h1>
+<p id="text">A horror tower defence.<br><br>Pick a tower, then tap a dark square to build it. Tap a tower to upgrade it. Cannonssss only fire when you tap them.<br><br>Stop 10 waves before they reach the fish.</p>
+<button id="go">Start</button></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
+const W=7,H=10,path=[[1,-1],[1,1],[5,1],[5,3],[1,3],[1,5],[5,5],[5,7],[3,7],[3,9]];
+const road=new Set();for(let i=1;i<path.length;i++){let[a,b]=path[i-1];const[c,d]=path[i];while(a!==c||b!==d){road.add(a+','+b);a+=Math.sign(c-a);b+=Math.sign(d-b)}road.add(a+','+b)}
+const types={candle:{e:'🕯️',name:'Candle',cost:20,range:1.6,dmg:1,rate:.6,shot:'🔥',tip:'Fast, hits one'},
+pumpkin:{e:'🎃',name:'Pumpkin',cost:45,range:2,dmg:3,rate:1.6,splash:.9,shot:'🎃',tip:'Explodes, hits a group'},
+garlic:{e:'🧄',name:'Garlic',cost:30,range:1.4,dmg:.4,rate:.8,slow:.5,shot:'💨',tip:'Slows monsters down'},
+king:{e:'🍔',name:'Bbbburgerrr Kingg',cost:90,range:2.4,dmg:5,rate:1,splash:1.1,shot:'🍟',tip:'Bbbburgerrr Kingg! Big fries, big damage'},
+fish:{e:'🐡',name:'Fffffffiiiiiiissssssshhhhh',cost:65,range:2.2,dmg:2,rate:.5,slow:.5,shot:'🫧',tip:'Fffffffiiiiiiissssssshhhhh! Fast bubbles that slow'},
+trap:{e:'🪤',name:'Tttttrrraapp',cost:35,range:0,dmg:12,rate:3,road:1,tip:'Tttttrrraapp! Put it ON the path. SNAP!'},
+cannon:{e:'',name:'Cannonssss',cost:80,range:2.8,dmg:4,rate:1,manual:1,splash:.6,multi:4,shot:'⚫',tip:'Cannonssss! TAP to fire, then it rests 2 waves. Hold to upgrade'},
+six:{e:'6️⃣7️⃣',name:'66667777',cost:67,range:2.2,dmg:6,alt:7,rate:.67,shot:'6️⃣',tip:'66667777! Six, sevennn!'}};
+// there is no cannon emoji, so draw one in the same glossy style
+function drawCannon(angle){const cannon=document.createElement('canvas');cannon.width=cannon.height=128;const c=cannon.getContext('2d');c.lineJoin=c.lineCap='round';
+c.save();c.translate(62,66);c.rotate(angle);let g=c.createLinearGradient(0,-24,0,24);g.addColorStop(0,'#b9c4cc');g.addColorStop(.4,'#66757f');g.addColorStop(1,'#31373d');c.fillStyle=g;
+c.beginPath();c.moveTo(-38,-24);c.lineTo(50,-17);c.lineTo(50,17);c.lineTo(-38,24);c.arc(-38,0,24,Math.PI/2,-Math.PI/2);c.fill();
+c.beginPath();c.roundRect(44,-23,16,46,6);c.fill();c.fillStyle='#202428';c.beginPath();c.ellipse(59,0,4,13,0,0,7);c.fill();c.restore();
+c.beginPath();c.arc(52,88,30,0,7);c.fillStyle='#8a4b2a';c.fill();c.beginPath();c.arc(52,88,22,0,7);c.fillStyle='#d99e5b';c.fill();
+c.strokeStyle='#8a4b2a';c.lineWidth=6;for(let a=0;a<3;a++){const q=a*Math.PI/3;c.beginPath();c.moveTo(52-Math.cos(q)*24,88-Math.sin(q)*24);c.lineTo(52+Math.cos(q)*24,88+Math.sin(q)*24);c.stroke()}
+c.beginPath();c.arc(52,88,8,0,7);c.fillStyle='#66757f';c.fill();return cannon}
+const cannon=drawCannon(-.45),tired=drawCannon(.75);{const c=tired.getContext('2d'),im=c.getImageData(0,0,128,128),p=im.data;for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=p[i]*.3+p[i+1]*.59+p[i+2]*.11;c.putImageData(im,0,0)}
+const kinds={cat:{e:'🐈',hp:4,v:1,c:4},fly:{e:'🪰',hp:2,v:1.7,c:3},zom:{e:'🧟',hp:12,v:.65,c:7},ghost:{e:'👻',hp:7,v:1.1,c:5},boss:{e:'🦈',hp:90,v:.5,c:50}};
+let vw,vh,T,ox,oy,foes,towers,shots,fx,hp,coins,wave,queue,spawnT,pick='candle',playing=false,active,last,msgT=0,ac;
+function size(){const r=devicePixelRatio||1;vw=innerWidth;vh=innerHeight;T=Math.min(vw/W,(vh-225)/H);ox=(vw-T*W)/2;oy=36+(vh-225-T*H)/2;cv.width=vw*r;cv.height=vh*r;cv.style.width=vw+'px';cv.style.height=vh+'px';x.setTransform(r,0,0,r,0,0)}
+addEventListener('resize',size);
+function tone(f,d,type='sine',v=.2,to){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,n);if(to)o.frequency.exponentialRampToValueAtTime(to,n+d);g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+d)}
+function say(m){$('msg').textContent=m;msgT=2.5}
+for(const k in types){const b=document.createElement('button');b.id=k;b.innerHTML=(k==='king'?'👑':'')+(k==='cannon'?'<img alt="" style="width:14px;vertical-align:middle" src="'+cannon.toDataURL()+'">':types[k].e)+' 🪙'+types[k].cost+'<br>'+types[k].name;b.onclick=()=>{pick=k;say(types[k].tip);hud()};$('bar').appendChild(b)}
+const wb=document.createElement('button');wb.id='next';$('bar').appendChild(wb);
+function fire(w){const s=types[w.k],r=s.range+(w.lv-1)*.25;if(w.rest>0)return say('🩶 Resting for '+w.rest+(w.rest>1?' more waves':' more wave'));const near=foes.filter(f=>Math.hypot(f.x-w.x,f.y-w.y)<=r).sort((a,b)=>b.p-a.p).slice(0,s.multi);if(!near.length)return say('No monsters in range');w.rest=2;say('🩶 Cannonssss rest for 2 waves');for(const t of near)shots.push({x:w.x,y:w.y,t,s,dmg:s.dmg*w.lv});tone(90,.25,'square',.2,40)}
+function upgrade(w){const c=types[w.k].cost*w.lv;if(w.lv===3)return say('Fully upgraded');if(coins<c)return say('Upgrade costs 🪙'+c);coins-=c;w.lv++;say('Upgraded!');tone(600,.15,'triangle',.12,900);hud()}
+let held=null;
+for(const ev of['pointerup','pointercancel'])addEventListener(ev,()=>{if(!held)return;clearTimeout(held.id);if(ev==='pointerup'&&playing&&!held.done)fire(held.w);held=null});
+function hud(){$('hp').textContent='🐟 ❤️'+Math.max(0,hp);$('wv').textContent='Wave '+wave+'/10';$('co').textContent='🪙 '+coins;for(const k in types)$(k).className=k===pick?'sel':'';wb.disabled=active;wb.innerHTML=active?'👻 Coming…':'▶️ Wave '+(wave+1)}
+wb.onclick=()=>{if(!playing||active)return;wave++;active=true;queue=[];const pool=['cat','fly','ghost','zom'].slice(0,Math.min(4,1+Math.ceil(wave/2)));for(let i=0;i<6+wave*2;i++)queue.push(pool[Math.random()*pool.length|0]);if(wave%5===0)queue.push('boss');spawnT=0;tone(110,1.2,'sawtooth',.12,55);say(wave===10?'Final wave!':wave===5?'Something big is coming…':'They smell the fish…');hud()};
+function start(){foes=[];towers=[];shots=[];fx=[];hp=10;coins=600;wave=0;queue=[];active=false;playing=true;pick='candle';$('screen').classList.add('hide');say('Build first, then press ▶️');hud();last=performance.now();requestAnimationFrame(loop)}
+function at(p){let i=1,left=p;while(i<path.length){const[a,b]=path[i-1],[c,d]=path[i],l=Math.abs(c-a)+Math.abs(d-b);if(left<=l)return{x:a+(c-a)*left/l+.5,y:b+(d-b)*left/l+.5};left-=l;i++}return null}
+function hurt(f,n){if(f.hp<=0)return;f.hp-=n;if(f.hp<=0){coins+=kinds[f.k].c;fx.push({e:'💥',x:f.x,y:f.y,l:.3});foes.splice(foes.indexOf(f),1);tone(300,.1,'square',.07,60)}}
+function loop(now){if(!playing)return;const dt=Math.min((now-last)/1000,.05);last=now;
+spawnT-=dt;if(queue.length&&spawnT<=0){const k=queue.shift(),h=kinds[k].hp*(1+(wave-1)*.22);foes.push({k,p:0,hp:h,max:h,slow:0,...at(0)});spawnT=Math.max(.4,1.1-wave*.06)}
+for(const f of[...foes]){f.slow-=dt;f.p+=kinds[f.k].v*(f.slow>0?.5:1)*dt;const q=at(f.p);if(!q){foes.splice(foes.indexOf(f),1);hp-=f.k==='boss'?10:1;fx.push({e:'😱',x:3.5,y:8.6,l:.7});tone(800,.4,'sawtooth',.25,100);continue}f.x=q.x;f.y=q.y}
+for(const w of towers){w.cd-=dt;if(w.cd>0||types[w.k].manual)continue;const s=types[w.k];if(s.road){const f=foes.find(f=>Math.hypot(f.x-w.x,f.y-w.y)<.35);if(f){w.cd=s.rate;fx.push({e:'💥',x:w.x,y:w.y,l:.3});tone(1000,.1,'square',.2,150);hurt(f,s.dmg*w.lv)}continue}const r=s.range+(w.lv-1)*.25;const near=foes.filter(f=>Math.hypot(f.x-w.x,f.y-w.y)<=r).sort((a,b)=>b.p-a.p).slice(0,s.multi||1);if(near.length){w.cd=s.rate;for(const t of near)shots.push({x:w.x,y:w.y,t,s,dmg:s.dmg*w.lv});if(s.multi)tone(90,.25,'square',.12,40)}}
+for(const b of shots)if(b.s.alt&&!b.icon){b.six=!b.six;const w=towers.find(w=>w.x===b.x&&w.y===b.y);w.n=(w.n||0)+1;b.icon=w.n%2?'6️⃣':'7️⃣';b.dmg=(w.n%2?6:7)*w.lv}
+for(const b of[...shots]){const dx=b.t.x-b.x,dy=b.t.y-b.y,d=Math.hypot(dx,dy),step=8*dt;if(d>step){b.x+=dx/d*step;b.y+=dy/d*step;continue}shots.splice(shots.indexOf(b),1);
+if(b.s.splash){fx.push({e:'💥',x:b.t.x,y:b.t.y,l:.3,big:1});for(const f of[...foes])if(Math.hypot(f.x-b.t.x,f.y-b.t.y)<b.s.splash)hurt(f,b.dmg)}else if(foes.includes(b.t)){if(b.s.slow)b.t.slow=1.5;hurt(b.t,b.dmg)}}
+for(const e of fx)e.l-=dt;fx=fx.filter(e=>e.l>0);msgT-=dt;if(msgT<=0)$('msg').textContent='';
+if(hp<=0)return end(false);
+if(active&&!queue.length&&!foes.length){if(wave===10)return end(true);active=false;coins+=15;for(const w of towers)if(w.rest>0)w.rest--;say('Wave cleared! +15 🪙')}
+draw();hud();requestAnimationFrame(loop)}
+function emoji(e,gx,gy,s,flip){x.save();x.translate(ox+gx*T,oy+gy*T);if(flip)x.scale(1,-1);x.font=s*T+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(e,0,0);x.restore()}
+function draw(){x.fillStyle='#05070d';x.fillRect(0,0,vw,vh);
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){x.fillStyle=road.has(i+','+j)?'#5b4a3a':(i+j)%2?'#141c2b':'#182235';x.fillRect(ox+i*T,oy+j*T,T+.5,T+.5)}
+emoji('🍽️',3.5,9.55,.85);emoji('🐟',3.5,9.5,.65,1);emoji('❌',3.35,9.52,.14);
+for(const w of towers){x.globalAlpha=w.k==='trap'&&w.cd>0?.4:1;if(w.k==='cannon'){const tiredNow=w.rest>0;x.drawImage(tiredNow?tired:cannon,ox+(w.x-.4)*T,oy+(w.y-.4)*T,T*.8,T*.8);if(tiredNow)emoji('🩶',w.x+.28,w.y-.28,.3);else if(foes.some(f=>Math.hypot(f.x-w.x,f.y-w.y)<=types.cannon.range+(w.lv-1)*.25))emoji('👆',w.x+.28,w.y+.2,.35)}else emoji(types[w.k].e,w.x,w.y,w.k==='six'?.36:.65);x.globalAlpha=1;if(w.k==='king')emoji('👑',w.x,w.y-.35,.38);emoji('⭐'.repeat(w.lv-1),w.x,w.y+.38,.22)}
+for(const f of foes){const s=f.k==='boss'?1.1:f.k==='fly'?.5:.65;emoji(kinds[f.k].e,f.x,f.y,s);if(f.slow>0)emoji('💨',f.x+.3,f.y+.2,.25);const px=ox+f.x*T-T*.3,py=oy+(f.y-.46)*T;x.fillStyle='#400';x.fillRect(px,py,T*.6,4);x.fillStyle='#f44';x.fillRect(px,py,T*.6*f.hp/f.max,4)}
+for(const b of shots)emoji(b.icon||b.s.shot,b.x,b.y,.3);
+for(const e of fx)emoji(e.e,e.x,e.y,e.big?1.2:.6)}
+function end(win){playing=false;draw();hud();$('title').textContent=win?'The fish is safe!':'They got the fish';$('text').textContent=win?'Still dead. But safe.':'You made it to wave '+wave+'.';$('go').textContent='Play again';$('screen').classList.remove('hide');$('go').disabled=true;setTimeout(()=>$('go').disabled=false,900);
+(win?[523,659,784,1047]:[300,250,200,120]).forEach((f,i)=>setTimeout(()=>tone(f,.35,'triangle',.2),i*150))}
+cv.addEventListener('pointerdown',e=>{if(!playing)return;const i=Math.floor((e.clientX-ox)/T),j=Math.floor((e.clientY-oy)/T);if(i<0||j<0||i>=W||j>=H)return;
+const w=towers.find(w=>w.x===i+.5&&w.y===j+.5),onRoad=road.has(i+','+j);
+if(!w&&onRoad!==!!types[pick].road)return say(onRoad?'Only the trap goes on the path':'The trap goes on the path');
+if(!w&&i===3&&j===9)return say('Not on the fish!');
+if(w){if(!types[w.k].manual)return upgrade(w);const h={w};h.id=setTimeout(()=>{h.done=true;if(playing)upgrade(w)},500);held=h;return}
+else{const c=types[pick].cost;if(coins<c)return say('Not enough coins');coins-=c;towers.push({k:pick,x:i+.5,y:j+.5,lv:1,cd:0})}
+tone(600,.15,'triangle',.12,900);hud()});
+$('go').onclick=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}start()};
+size();
+</script></body></html>

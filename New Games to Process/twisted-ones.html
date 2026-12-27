@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>The Twisted Ones - Finn's Arcade</title>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #030303;
+    overflow: hidden;
+    font-family: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
+    color: #e8e0d8;
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+  #game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+  }
+  #three-canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #ui-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    background: radial-gradient(circle at center, rgba(40,10,10,0.55), rgba(1,1,1,0.96));
+    text-align: center;
+    box-sizing: border-box;
+    padding: 24px;
+  }
+  .screen.active {
+    display: flex;
+  }
+  h1.title {
+    font-family: 'Bungee', 'Trebuchet MS', sans-serif;
+    font-size: 38px;
+    letter-spacing: 3px;
+    margin: 0 0 6px 0;
+    color: #c9482e;
+    text-shadow: 0 0 18px rgba(201,72,46,0.55), 0 0 4px #000;
+  }
+  .subtitle {
+    font-size: 13px;
+    letter-spacing: 4px;
+    color: #8a7a6a;
+    margin-bottom: 26px;
+    text-transform: uppercase;
+  }
+  p.desc {
+    max-width: 320px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #d8c8b8;
+    margin: 0 0 8px 0;
+  }
+  .btn {
+    pointer-events: auto;
+    padding: 12px 26px;
+    margin-top: 20px;
+    background: #c9482e;
+    color: #1a0704;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn.secondary {
+    background: transparent;
+    border: 2px solid #c9482e;
+    color: #c9482e;
+  }
+  #hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    display: none;
+    z-index: 2;
+  }
+  #hud.active {
+    display: block;
+  }
+  #mission-banner {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10,4,4,0.72);
+    border: 1px solid #4a2020;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 13px;
+    text-align: center;
+    max-width: 86%;
+  }
+  #controls-layer {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    padding: 18px;
+    box-sizing: border-box;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: 52px 52px 52px;
+    grid-template-rows: 52px 52px 52px;
+    gap: 4px;
+    pointer-events: auto;
+  }
+  .dpad button {
+    background: rgba(201,72,46,0.3);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 8px;
+    color: #fff;
+    font-size: 20px;
+    touch-action: none;
+  }
+  .dpad button:active {
+    background: rgba(201,72,46,0.65);
+  }
+  #result-text {
+    font-family: 'Bungee', 'Trebuchet MS', sans-serif;
+    font-size: 24px;
+    margin-bottom: 10px;
+    color: #c9482e;
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="three-canvas"></canvas>
+
+  <div id="ui-layer">
+    <div id="screen-title" class="screen active">
+      <h1 class="title">THE TWISTED ONES</h1>
+      <div class="subtitle">Finn's Arcade</div>
+      <p class="desc">Something re-made them out of leftover parts and too many teeth. Walk the hallway. Meet what's left of Bonnie, Circus Baby, Mr. Cupcake, Balloon Boy, and the Puppet. Something is waiting at the end.</p>
+      <button class="btn" id="start-btn">Go In</button>
+    </div>
+
+    <div id="screen-result" class="screen">
+      <div id="result-text"></div>
+      <p class="desc" id="result-detail"></p>
+      <button class="btn" id="retry-btn">Walk It Again</button>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="mission-banner"></div>
+    <div id="controls-layer">
+      <div class="dpad">
+        <div></div><button id="btn-up">&#9650;</button><div></div>
+        <button id="btn-left">&#9664;</button><div></div><button id="btn-right">&#9654;</button>
+        <div></div><button id="btn-down">&#9660;</button><div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// The Twisted Ones - Finn's Arcade
+// ES5 only: no const/let, no arrow functions, no template literals, no for...of, no classes.
+
+var keys = { up: false, down: false, left: false, right: false };
+var scene, camera, renderer, canvasEl, clock;
+var player;
+var gameActive = false;
+var activeMode = null;
+var finishTimer = 0;
+
+var missionBounds = { minX: -4.5, maxX: 4.5, minZ: -84, maxZ: 16 };
+
+var encounters = [];
+var finaleRef = null;
+
+function initThree() {
+  canvasEl = document.getElementById('three-canvas');
+  renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x030303, 0.045);
+
+  camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 200);
+
+  clock = new THREE.Clock();
+
+  window.addEventListener('resize', onWindowResize, false);
+}
+
+function onWindowResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function clearScene() {
+  while (scene.children.length > 0) {
+    scene.remove(scene.children[0]);
+  }
+}
+
+function buildCorridor() {
+  var floorMat = new THREE.MeshStandardMaterial({ color: 0x0a0808 });
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 110), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.z = -34;
+  scene.add(floor);
+
+  var wallMat = new THREE.MeshStandardMaterial({ color: 0x120e0e });
+  var wallGeo = new THREE.BoxGeometry(0.4, 3.2, 110);
+
+  var wallL = new THREE.Mesh(wallGeo, wallMat);
+  wallL.position.set(-5, 1.6, -34);
+  scene.add(wallL);
+
+  var wallR = new THREE.Mesh(wallGeo, wallMat);
+  wallR.position.set(5, 1.6, -34);
+  scene.add(wallR);
+
+  var ambient = new THREE.AmbientLight(0x2a1414, 0.65);
+  scene.add(ambient);
+
+  var flick = new THREE.PointLight(0xc9482e, 0.7, 14);
+  flick.position.set(0, 3, 0);
+  scene.add(flick);
+}
+
+function buildTwisted(cfg) {
+  var group = new THREE.Group();
+  var s = cfg.scale || 1;
+  var furMat = new THREE.MeshStandardMaterial({ color: cfg.color });
+  var darkMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a });
+  var toothMat = new THREE.MeshStandardMaterial({ color: 0xe8e0d0 });
+  var eyeMat = new THREE.MeshStandardMaterial({ color: 0xff2b2b, emissive: 0xff2b2b, emissiveIntensity: 1.4 });
+  var hookMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.6, roughness: 0.4 });
+
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * s, 0.4 * s, 0.95 * s, 12), furMat);
+  body.position.y = 0.475 * s;
+  group.add(body);
+
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.3 * s, 12, 12), furMat);
+  head.position.y = 1.2 * s;
+  group.add(head);
+
+  var jaw = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 10, 10), darkMat);
+  jaw.position.set(0, 1.0 * s, 0.2 * s);
+  jaw.scale.set(1, 0.6, 0.8);
+  group.add(jaw);
+
+  var teethCount = cfg.teeth || 6;
+  var i;
+  for (i = 0; i < teethCount; i++) {
+    var spread = 0.32 * s;
+    var xPos = (-spread / 2) + (spread / (teethCount - 1)) * i;
+
+    var tUp = new THREE.Mesh(new THREE.ConeGeometry(0.02 * s, 0.09 * s, 5), toothMat);
+    tUp.position.set(xPos, 1.06 * s, 0.28 * s);
+    tUp.rotation.x = Math.PI;
+    group.add(tUp);
+
+    var tDown = new THREE.Mesh(new THREE.ConeGeometry(0.018 * s, 0.07 * s, 5), toothMat);
+    tDown.position.set(xPos * 0.94, 0.93 * s, 0.26 * s);
+    group.add(tDown);
+  }
+
+  var eye = new THREE.Mesh(new THREE.SphereGeometry(0.045 * s, 8, 8), eyeMat);
+  eye.position.set(-0.08 * s, 1.26 * s, 0.25 * s);
+  group.add(eye);
+
+  var earL = new THREE.Mesh(new THREE.ConeGeometry(0.12 * s, 0.28 * s, 6), furMat);
+  earL.position.set(-0.2 * s, 1.48 * s, -0.02 * s);
+  earL.rotation.z = 0.2;
+  group.add(earL);
+
+  var earR = new THREE.Mesh(new THREE.ConeGeometry(0.1 * s, 0.22 * s, 6), darkMat);
+  earR.position.set(0.18 * s, 1.44 * s, 0.05 * s);
+  earR.rotation.z = -0.5;
+  group.add(earR);
+
+  if (cfg.hook) {
+    var hookArm = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * s, 0.05 * s, 0.4 * s, 8), darkMat);
+    hookArm.position.set(0.4 * s, 0.55 * s, 0);
+    group.add(hookArm);
+
+    var hook = new THREE.Mesh(new THREE.TorusGeometry(0.1 * s, 0.025 * s, 8, 12, Math.PI * 1.4), hookMat);
+    hook.position.set(0.4 * s, 0.32 * s, 0.05 * s);
+    hook.rotation.z = Math.PI / 2;
+    group.add(hook);
+
+    var armL = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, 0.4 * s, 8), furMat);
+    armL.position.set(-0.4 * s, 0.55 * s, 0);
+    group.add(armL);
+  } else {
+    var armL2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, 0.4 * s, 8), furMat);
+    armL2.position.set(-0.4 * s, 0.55 * s, 0);
+    group.add(armL2);
+
+    var armR2 = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.06 * s, 0.4 * s, 8), furMat);
+    armR2.position.set(0.4 * s, 0.55 * s, 0);
+    group.add(armR2);
+  }
+
+  var bumpCount = cfg.bumps || 10;
+  for (i = 0; i < bumpCount; i++) {
+    var bump = new THREE.Mesh(new THREE.SphereGeometry(0.04 * s, 5, 5), furMat);
+    bump.position.set(
+      (Math.random() - 0.5) * 0.5 * s,
+      (0.6 + Math.random() * 0.6) * s,
+      (Math.random() - 0.3) * 0.3 * s
+    );
+    group.add(bump);
+  }
+
+  if (cfg.extra === 'cupcake') {
+    var wrapper = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.16 * s, 0.2 * s, 12), new THREE.MeshStandardMaterial({ color: 0xcc4444 }));
+    wrapper.position.set(0, 0.1 * s, 0.3 * s);
+    group.add(wrapper);
+  }
+
+  if (cfg.extra === 'balloon') {
+    var balloon = new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 10, 10), new THREE.MeshStandardMaterial({ color: 0x8a2a3a }));
+    balloon.position.set(0.35 * s, 1.5 * s, 0);
+    group.add(balloon);
+  }
+
+  if (cfg.extra === 'ribbons') {
+    var ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.18 * s, 0.02 * s, 6, 12), darkMat);
+    ribbon.position.set(0, 0.4 * s, 0);
+    ribbon.rotation.x = Math.PI / 2;
+    group.add(ribbon);
+  }
+
+  return group;
+}
+
+function buildPlayerMarker() {
+  var group = new THREE.Group();
+  var mat = new THREE.MeshStandardMaterial({ color: 0x8a8a8a });
+  var body = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.55, 10), mat);
+  body.position.y = 0.4;
+  group.add(body);
+  var head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), mat);
+  head.position.y = 0.78;
+  group.add(head);
+  return group;
+}
+
+function startGame() {
+  clearScene();
+  buildCorridor();
+
+  player = buildPlayerMarker();
+  player.position.set(0, 0, 14);
+  scene.add(player);
+
+  encounters = [
+    { name: 'Twisted Bonnie', z: -2, x: -3.2, seen: false,
+      cfg: { color: 0x2a1a30, teeth: 8, bumps: 10 } },
+    { name: 'Twisted Circus Baby', z: -7, x: 3.2, seen: false,
+      cfg: { color: 0xd8c8d0, teeth: 6, bumps: 8 } },
+    { name: 'Mr. Cupcake', z: -12, x: -3.2, seen: false,
+      cfg: { color: 0xc89a3a, teeth: 5, bumps: 6, scale: 0.6, extra: 'cupcake' } },
+    { name: 'Twisted Balloon Boy', z: -17, x: 3.2, seen: false,
+      cfg: { color: 0x3a3a40, teeth: 6, bumps: 8, scale: 0.7, extra: 'balloon' } },
+    { name: 'The Twisted Puppet', z: -22, x: -3.2, seen: false,
+      cfg: { color: 0x14121a, teeth: 10, bumps: 6, scale: 1.3, extra: 'ribbons' } },
+    { name: 'Nightmare Bonnie', z: -27, x: 3.2, seen: false,
+      cfg: { color: 0x241a30, teeth: 7, bumps: 6 } },
+    { name: 'Funtime Foxy', z: -32, x: -3.2, seen: false,
+      cfg: { color: 0xe8e8ea, teeth: 6, bumps: 4 } },
+    { name: 'Ballora', z: -37, x: 3.2, seen: false,
+      cfg: { color: 0x3a2a5a, teeth: 4, bumps: 4, scale: 1.1 } },
+    { name: 'Chica', z: -42, x: -3.2, seen: false,
+      cfg: { color: 0xf0d83d, teeth: 5, bumps: 4 } },
+    { name: 'Bonnie', z: -47, x: 3.2, seen: false,
+      cfg: { color: 0x7a5ac0, teeth: 5, bumps: 4 } },
+    { name: 'Nightmare Chica', z: -52, x: -3.2, seen: false,
+      cfg: { color: 0x5a4a1a, teeth: 7, bumps: 6 } },
+    { name: 'Springtrap', z: -57, x: 3.2, seen: false,
+      cfg: { color: 0x8a8a3a, teeth: 6, bumps: 8 } },
+    { name: 'Funtime Freddy', z: -62, x: -3.2, seen: false,
+      cfg: { color: 0xe8d8c8, teeth: 6, bumps: 4 } },
+    { name: 'Nightmare Balloon Boy', z: -67, x: 3.2, seen: false,
+      cfg: { color: 0x2a2a2e, teeth: 6, bumps: 6 } },
+    { name: 'Foxy', z: -72, x: -3.2, seen: false,
+      cfg: { color: 0xb03a28, teeth: 6, bumps: 4, hook: true } },
+    { name: 'Bon-Bon', z: -77, x: 3.2, seen: false,
+      cfg: { color: 0xc9702a, teeth: 4, bumps: 3, scale: 0.5 } }
+  ];
+
+  var i;
+  for (i = 0; i < encounters.length; i++) {
+    var enc = encounters[i];
+    enc.model = buildTwisted(enc.cfg);
+    enc.model.position.set(enc.x, 0, enc.z);
+    enc.model.visible = false;
+    scene.add(enc.model);
+  }
+
+  camera.position.set(0, 1.7, 17);
+
+  activeMode = 'walk';
+  gameActive = true;
+  showScreen('none');
+  document.getElementById('mission-banner').textContent = 'Keep walking.';
+  document.getElementById('hud').className = 'active';
+  clock.start();
+  animate();
+}
+
+function updateWalk(dt) {
+  var moveX = 0;
+  var moveZ = 0;
+  if (keys.up) { moveZ -= 1; }
+  if (keys.down) { moveZ += 1; }
+  if (keys.left) { moveX -= 1; }
+  if (keys.right) { moveX += 1; }
+
+  if (moveX !== 0 || moveZ !== 0) {
+    var len = Math.sqrt(moveX * moveX + moveZ * moveZ);
+    moveX = moveX / len;
+    moveZ = moveZ / len;
+    player.position.x += moveX * 4.2 * dt;
+    player.position.z += moveZ * 4.2 * dt;
+  }
+
+  var b = missionBounds;
+  if (player.position.x < b.minX) { player.position.x = b.minX; }
+  if (player.position.x > b.maxX) { player.position.x = b.maxX; }
+  if (player.position.z < b.minZ) { player.position.z = b.minZ; }
+  if (player.position.z > b.maxZ) { player.position.z = b.maxZ; }
+
+  camera.position.x += (player.position.x * 0.5 - camera.position.x) * 0.08;
+  camera.position.z += (player.position.z + 3 - camera.position.z) * 0.08;
+  camera.lookAt(player.position.x * 0.3, 1.3, player.position.z - 6);
+
+  var i;
+  for (i = 0; i < encounters.length; i++) {
+    var enc = encounters[i];
+    if (!enc.seen && player.position.z < enc.z + 5) {
+      enc.seen = true;
+      enc.model.visible = true;
+      document.getElementById('mission-banner').textContent = enc.name + '...';
+    }
+  }
+
+  if (player.position.z < missionBounds.minZ + 1) {
+    startFinale();
+  }
+}
+
+function startFinale() {
+  document.getElementById('mission-banner').textContent = '';
+  activeMode = 'finale';
+  finishTimer = 0;
+
+  finaleRef = buildTwisted({ color: 0x5a3a28, teeth: 12, bumps: 18, scale: 1.15, hook: true });
+  finaleRef.position.set(0, 0, missionBounds.minZ - 3);
+  finaleRef.scale.set(0.4, 0.4, 0.4);
+  scene.add(finaleRef);
+
+  document.getElementById('hud').className = '';
+}
+
+function updateFinale(dt) {
+  finishTimer += dt;
+
+  if (finaleRef.scale.x < 1) {
+    var s = Math.min(1, finaleRef.scale.x + dt * 0.6);
+    finaleRef.scale.set(s, s, s);
+  }
+
+  camera.position.z += (missionBounds.minZ - 1.5 - camera.position.z) * 0.03;
+  camera.lookAt(0, 1.3, missionBounds.minZ - 3);
+
+  if (finishTimer > 3.4) {
+    gameActive = false;
+    finishGame();
+  }
+}
+
+function finishGame() {
+  var resultText = document.getElementById('result-text');
+  var resultDetail = document.getElementById('result-detail');
+  resultText.textContent = 'Twisted Foxy.';
+  resultDetail.textContent = 'Bonnie, Circus Baby, Mr. Cupcake, Balloon Boy, the Puppet, Nightmare Bonnie, Funtime Foxy, Ballora, Chica, Bonnie, Nightmare Chica, Springtrap, Funtime Freddy, Nightmare Balloon Boy, Foxy, and Bon-Bon - sixteen of them, all standing behind you in the dark now. This one is the reason the hallway exists at all.';
+  showScreen('screen-result');
+}
+
+function animate() {
+  if (!gameActive) { return; }
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.06);
+
+  if (activeMode === 'walk') { updateWalk(dt); }
+  else if (activeMode === 'finale') { updateFinale(dt); }
+
+  renderer.render(scene, camera);
+}
+
+function showScreen(id) {
+  var screens = document.getElementsByClassName('screen');
+  var i;
+  for (i = 0; i < screens.length; i++) {
+    screens[i].className = 'screen';
+  }
+  if (id !== 'none') {
+    document.getElementById(id).className = 'screen active';
+  }
+}
+
+function setupInput() {
+  document.addEventListener('keydown', function (e) {
+    handleKey(e.key, true);
+  });
+  document.addEventListener('keyup', function (e) {
+    handleKey(e.key, false);
+  });
+
+  bindHold('btn-up', 'up');
+  bindHold('btn-down', 'down');
+  bindHold('btn-left', 'left');
+  bindHold('btn-right', 'right');
+}
+
+function handleKey(key, isDown) {
+  var k = key.toLowerCase();
+  if (k === 'arrowup' || k === 'w') { keys.up = isDown; }
+  if (k === 'arrowdown' || k === 's') { keys.down = isDown; }
+  if (k === 'arrowleft' || k === 'a') { keys.left = isDown; }
+  if (k === 'arrowright' || k === 'd') { keys.right = isDown; }
+}
+
+function bindHold(elId, flag) {
+  var el = document.getElementById(elId);
+  var setFlag = function (val) {
+    return function (ev) {
+      ev.preventDefault();
+      keys[flag] = val;
+    };
+  };
+  el.addEventListener('touchstart', setFlag(true), { passive: false });
+  el.addEventListener('touchend', setFlag(false), { passive: false });
+  el.addEventListener('mousedown', setFlag(true));
+  el.addEventListener('mouseup', setFlag(false));
+  el.addEventListener('mouseleave', setFlag(false));
+}
+
+function setupMenus() {
+  document.getElementById('start-btn').addEventListener('click', function () {
+    startGame();
+  });
+  document.getElementById('retry-btn').addEventListener('click', function () {
+    startGame();
+  });
+}
+
+function boot() {
+  initThree();
+  setupInput();
+  setupMenus();
+}
+
+boot();
+</script>
+</body>
+</html>

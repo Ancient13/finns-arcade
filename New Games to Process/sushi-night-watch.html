@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sushi Night Watch</title>
+<meta name="claude:search" content="Sushi Night Watch is a five-night horror survival game in the style of Five Nights at Freddy's, played in the browser. You guard a sushi restaurant from sushi emoji monsters by closing two doors and checking cameras while your power drains. It uses big emoji characters on a dark restaurant background.">
+<style>
+:root{--bg:#0b0710;--red:#ff3b4e;--gold:#ffd23f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
+#app{position:relative;height:100%;max-width:900px;margin:0 auto;display:flex;flex-direction:column}
+#hud{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:16px;font-weight:bold;gap:8px}
+#hud .big{font-size:22px;color:var(--gold)}
+#pw{min-width:120px}
+#bar{height:10px;background:#333;border-radius:5px;overflow:hidden;margin-top:3px}
+#barfill{height:100%;width:100%;background:#4cd964;transition:width .3s}
+#stage{position:relative;flex:1;margin:0 8px;border:3px solid #3a2a45;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#2a1633,#0a0610 70%)}
+#office{position:absolute;inset:0;display:flex;align-items:stretch;justify-content:space-between}
+.doorway{width:26%;position:relative;background:#120a18;display:flex;align-items:center;justify-content:center;border:0 solid #3a2a45}
+#dL{border-right-width:4px}#dR{border-left-width:4px}
+.doorway .who{font-size:min(16vw,110px);filter:drop-shadow(0 0 12px #000);opacity:.92;transition:transform .2s}
+.doorway .who.in{animation:creep 1s infinite alternate}
+@keyframes creep{from{transform:scale(1)}to{transform:scale(1.12)}}
+.shutter{position:absolute;inset:0;background:repeating-linear-gradient(0deg,#5a5a66 0 14px,#3d3d48 14px 18px);transform:translateY(-101%);transition:transform .25s;display:flex;align-items:center;justify-content:center;font-size:40px}
+.doorway.closed .shutter{transform:translateY(0)}
+#desk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:14px;text-align:center}
+#desk .chef{font-size:min(18vw,100px)}
+#desk .hint{font-size:13px;color:#b9a8c8;max-width:90%}
+#fish{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font-size:min(24vw,130px);display:none;cursor:pointer;filter:drop-shadow(0 0 20px gold);animation:creep .4s infinite alternate}
+#cam{position:absolute;inset:0;background:#06120a;display:none;flex-direction:column}
+#cam.on{display:flex}
+#camview{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;background:repeating-linear-gradient(0deg,rgba(0,255,100,.05) 0 2px,transparent 2px 4px);color:#7dff9f}
+#camname{position:absolute;top:8px;left:12px;font-weight:bold;font-size:18px}
+#camrec{position:absolute;top:8px;right:12px;color:var(--red);font-weight:bold}
+#camdeco{font-size:min(14vw,80px);opacity:.25;letter-spacing:10px;text-align:center}
+#camwho{font-size:min(26vw,150px);min-height:1.2em;filter:drop-shadow(0 0 10px #000)}
+#camtabs{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#031009;justify-content:center}
+#camtabs button{background:#0f3a1d;color:#7dff9f;border:2px solid #1d7a3b;border-radius:8px;padding:8px 10px;font:bold 14px Arial}
+#camtabs button.sel{background:#1d7a3b;color:#fff}
+#controls{display:flex;gap:8px;padding:8px}
+#controls button{flex:1;padding:14px 4px;font:bold 17px Arial;border-radius:10px;border:3px solid #5b3f73;background:#2a1a38;color:#fff}
+#controls button.act{background:var(--red);border-color:#ff8a96}
+.ov{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:rgba(5,2,8,.93);z-index:10;gap:12px}
+.ov.show{display:flex}
+.ov h1{margin:0;font-size:38px;color:var(--gold)}
+.ov p{margin:0;max-width:520px;line-height:1.4;color:#d8cce4}
+.ov button.go{padding:14px 30px;font:bold 22px Arial;border:0;border-radius:12px;background:var(--gold);color:#222}
+.emo{font-size:56px}
+#scare{background:#300;z-index:20}
+#scare .face{font-size:min(70vw,420px);animation:shake .08s infinite}
+@keyframes shake{0%{transform:translate(-14px,8px) scale(1.1)}50%{transform:translate(12px,-10px) scale(1.25)}100%{transform:translate(-8px,-12px) scale(1.15)}}
+#flash{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div><span class="big" id="clock">12 AM</span><br><span id="nightlbl">Night 1</span></div>
+    <div id="pw">⚡ Power <span id="pwtxt">100%</span><div id="bar"><div id="barfill"></div></div><span id="usage" style="font-size:13px"></span></div>
+  </div>
+  <div id="stage">
+    <div id="office">
+      <div class="doorway" id="dL"><div class="who" id="wL"></div><div class="shutter">🔒</div></div>
+      <div id="desk"><div class="chef">👨‍🍳</div><div class="hint">Guard the sushi bar until 6 AM</div></div>
+      <div class="doorway" id="dR"><div class="who" id="wR"></div><div class="shutter">🔒</div></div>
+    </div>
+    <div id="fish" title="Catch it!">🐟</div>
+    <div id="cam">
+      <div id="camview"><div id="camname"></div><div id="camrec">● REC</div><div id="camdeco"></div><div id="camwho"></div></div>
+      <div id="camtabs"></div>
+    </div>
+    <div id="flash"></div>
+  </div>
+  <div id="controls">
+    <button id="bL">🚪 Left (A)</button>
+    <button id="bC">📹 Cameras (Space)</button>
+    <button id="bR">🚪 Right (D)</button>
+  </div>
+
+  <div class="ov show" id="menu">
+    <div class="emo">🍣🍤🦑</div>
+    <h1>Sushi Night Watch</h1>
+    <p>You are the night chef. The sushi came alive after closing time! Close the doors when they stand in the doorway, check the cameras to track them, and don't run out of power. Survive from 12 AM to 6 AM.</p>
+    <p>🍣 Nigiri wanders either side. 🍤 Tempura is fast and comes down the right. 🦑 Squid only moves when you are NOT watching it on camera. 🐟 On night 5 a Golden Fish appears in the office. Tap it fast!</p>
+    <button class="go" id="start">Start Night 1</button>
+    <button class="go" id="reset" style="background:#444;color:#fff;font-size:15px;padding:8px 16px">Restart from Night 1</button>
+  </div>
+  <div class="ov" id="scare"><div class="face" id="face"></div><h1 style="color:#fff">NOM NOM NOM!</h1></div>
+  <div class="ov" id="over"><div class="emo">💀</div><h1>You became sushi</h1><p id="overmsg"></p><button class="go" id="retry">Try again</button></div>
+  <div class="ov" id="win"><div class="emo">🌅</div><h1>6 AM!</h1><p id="winmsg"></p><button class="go" id="next">Next night</button></div>
+</div>
+<script>
+(function(){
+var NIGHT_SEC=150, HOURS=["12 AM","1 AM","2 AM","3 AM","4 AM","5 AM","6 AM"];
+var ROOMS={kitchen:["Cam 1: Kitchen","🍳🔪🥢"],belt:["Cam 2: Sushi Belt","🍱🍱🍱"],dining:["Cam 3: Dining Room","🪑🍵🪑"],storage:["Cam 4: Cold Storage","🧊🐟🧊"],lefthall:["Cam 5: Left Hall","🏮🚪🏮"],righthall:["Cam 6: Right Hall","🏮🚪🏮"]};
+var ORDER=["kitchen","belt","dining","storage","lefthall","righthall"];
+var AGG={nigiri:[4,6,8,10,13],tempura:[0,4,7,9,12],squid:[0,0,6,9,12]};
+var $=function(i){return document.getElementById(i)};
+var night=1,best=1;
+try{best=parseInt(localStorage.getItem("snw_night"))||1}catch(e){}
+night=best;
+var S=null,raf=0,last=0,ac=null;
+
+function snd(type){
+  try{
+    if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
+    var t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();
+    o.connect(g);g.connect(ac.destination);
+    if(type==="scare"){
+      o.type="sawtooth";o.frequency.setValueAtTime(90,t);o.frequency.exponentialRampToValueAtTime(900,t+.4);
+      g.gain.setValueAtTime(.5,t);g.gain.exponentialRampToValueAtTime(.001,t+.9);o.start(t);o.stop(t+.9);
+      var b=ac.createBuffer(1,ac.sampleRate*.8,ac.sampleRate),d=b.getChannelData(0);
+      for(var i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
+      var n=ac.createBufferSource(),ng=ac.createGain();n.buffer=b;n.connect(ng);ng.connect(ac.destination);ng.gain.value=.5;n.start(t);
+    }else if(type==="door"){o.type="square";o.frequency.value=110;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.start(t);o.stop(t+.2)}
+    else if(type==="step"){o.type="sine";o.frequency.value=60;g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.start(t);o.stop(t+.25)}
+    else if(type==="bang"){o.type="triangle";o.frequency.value=180;g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.start(t);o.stop(t+.3)}
+    else if(type==="win"){o.type="sine";o.frequency.setValueAtTime(440,t);o.frequency.setValueAtTime(660,t+.2);o.frequency.setValueAtTime(880,t+.4);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.8);o.start(t);o.stop(t+.8)}
+    else{o.type="sine";o.frequency.value=700;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.1);o.start(t);o.stop(t+.1)}
+  }catch(e){}
+}
+
+function mk(id,emoji,room,side,aggr,watched){return{id:id,emoji:emoji,room:room,side:side,aggr:aggr,watched:watched,timer:0}}
+
+function newNight(){
+  var i=night-1;
+  S={t:0,power:100,dL:false,dR:false,cam:false,sel:"kitchen",dead:false,out:false,outT:0,tick:0,
+    en:[mk("nigiri","🍣","kitchen",Math.random()<.5?"L":"R",AGG.nigiri[i],false),
+        mk("tempura","🍤","kitchen","R",AGG.tempura[i],false),
+        mk("squid","🦑","kitchen","L",AGG.squid[i],true)],
+    fish:night>=5,fishT:12+Math.random()*8,fishOn:false,fishLeft:0};
+  $("nightlbl").textContent="Night "+night;
+  $("cam").classList.remove("on");
+  $("fish").style.display="none";
+  render();
+}
+
+function nextRoom(e){
+  switch(e.room){
+    case "kitchen":return "belt";
+    case "belt":return e.side==="L"?"dining":"storage";
+    case "dining":return "lefthall";
+    case "storage":return "righthall";
+    case "lefthall":return "doorL";
+    case "righthall":return "doorR";
+  }
+}
+
+function moveTick(){
+  S.en.forEach(function(e){
+    if(e.room==="doorL"||e.room==="doorR")return;
+    if(e.watched&&S.cam&&S.sel===e.room)return;
+    if(Math.random()*20<e.aggr){
+      e.room=nextRoom(e);
+      if(e.room==="doorL"||e.room==="doorR"){e.timer=4+Math.random()*3;snd("step")}
+      else if(S.cam&&S.sel===e.room)snd("step");
+    }
+  });
+}
+
+function scare(e){
+  if(S.dead)return;S.dead=true;
+  cancelAnimationFrame(raf);
+  $("face").textContent=e;
+  $("scare").classList.add("show");
+  snd("scare");
+  setTimeout(function(){
+    $("scare").classList.remove("show");
+    $("overmsg").textContent=S.out?"The lights went out and the sushi came for you at "+HOURS[Math.min(6,Math.floor(S.t/25))]+".":"You were eaten at "+HOURS[Math.min(6,Math.floor(S.t/25))]+" on Night "+night+".";
+    $("over").classList.add("show");
+  },1500);
+}
+
+function win(){
+  S.dead=true;cancelAnimationFrame(raf);snd("win");
+  if(night<5){
+    night++;if(night>best){best=night;try{localStorage.setItem("snw_night",best)}catch(e){}}
+    $("winmsg").textContent="You survived the night! The sushi went back to being lunch. Night "+night+" is harder.";
+    $("next").textContent="Start Night "+night;$("next").style.display="";
+  }else{
+    $("winmsg").textContent="You survived all 5 nights! The restaurant is safe and the sushi is just sushi again. 🍣 Thanks for playing, Chef!";
+    $("next").style.display="none";
+    night=1;
+  }
+  $("win").classList.add("show");
+}
+
+function usage(){return 1+(S.dL?1:0)+(S.dR?1:0)+(S.cam?1:0)}
+
+function loop(ts){
+  var dt=Math.min(.1,(ts-last)/1000||0);last=ts;
+  S.t+=dt;
+  if(S.t>=NIGHT_SEC){render();win();return}
+  if(!S.out){
+    S.power-=usage()*dt*(0.12+night*0.012);
+    if(S.power<=0){S.power=0;S.out=true;S.dL=false;S.dR=false;S.cam=false;$("cam").classList.remove("on");S.outT=8+Math.random()*5;snd("door")}
+  }else{
+    S.outT-=dt;if(S.outT<=0){scare("🍣");return}
+  }
+  S.tick+=dt;
+  if(S.tick>=3){S.tick-=3;moveTick()}
+  // door attacks
+  for(var i=0;i<S.en.length;i++){
+    var e=S.en[i];
+    if(e.room==="doorL"||e.room==="doorR"){
+      e.timer-=dt;
+      if(e.timer<=0){
+        var closed=e.room==="doorL"?S.dL:S.dR;
+        if(closed){e.room="belt";snd("bang");if(e.id==="nigiri")e.side=Math.random()<.5?"L":"R"}
+        else{scare(e.emoji);return}
+      }
+    }
+  }
+  // golden fish
+  if(S.fish){
+    if(!S.fishOn){
+      S.fishT-=dt;
+      if(S.fishT<=0&&!S.cam){S.fishOn=true;S.fishLeft=2.6;$("fish").style.display="block";snd("step")}
+    }else{
+      S.fishLeft-=dt;
+      if(S.cam){}
+      if(S.fishLeft<=0){scare("🐟");return}
+    }
+  }
+  render();
+  raf=requestAnimationFrame(loop);
+}
+
+function render(){
+  var h=Math.min(6,Math.floor(S.t/25));
+  $("clock").textContent=HOURS[h];
+  $("pwtxt").textContent=Math.ceil(S.power)+"%";
+  var bf=$("barfill");bf.style.width=S.power+"%";
+  bf.style.background=S.power>50?"#4cd964":S.power>20?"#ffcc00":"#ff3b30";
+  $("usage").textContent=S.out?"POWER OUT":"Usage: "+"▮".repeat(usage());
+  $("dL").classList.toggle("closed",S.dL);
+  $("dR").classList.toggle("closed",S.dR);
+  $("bL").classList.toggle("act",S.dL);
+  $("bR").classList.toggle("act",S.dR);
+  $("bC").classList.toggle("act",S.cam);
+  var wl="",wr="";
+  S.en.forEach(function(e){if(e.room==="doorL")wl+=e.emoji;if(e.room==="doorR")wr+=e.emoji});
+  var L=$("wL"),R=$("wR");L.textContent=wl;R.textContent=wr;
+  L.classList.toggle("in",!!wl);R.classList.toggle("in",!!wr);
+  if(S.cam){
+    var r=ROOMS[S.sel];
+    $("camname").textContent=r[0];
+    $("camdeco").textContent=r[1];
+    var w="";S.en.forEach(function(e){if(e.room===S.sel)w+=e.emoji});
+    $("camwho").textContent=w;
+    var bs=$("camtabs").children;
+    for(var i=0;i<bs.length;i++)bs[i].classList.toggle("sel",bs[i].dataset.r===S.sel);
+  }
+}
+
+function toggleDoor(side){
+  if(!S||S.dead||S.out)return;
+  if(side==="L")S.dL=!S.dL;else S.dR=!S.dR;
+  snd("door");render();
+}
+function toggleCam(){
+  if(!S||S.dead||S.out)return;
+  S.cam=!S.cam;$("cam").classList.toggle("on",S.cam);snd("click");render();
+}
+
+// camera tabs
+ORDER.forEach(function(k,i){
+  var b=document.createElement("button");b.textContent="Cam "+(i+1);b.dataset.r=k;
+  b.onclick=function(){if(S){S.sel=k;snd("click");render()}};
+  $("camtabs").appendChild(b);
+});
+
+$("bL").onclick=function(){toggleDoor("L")};
+$("bR").onclick=function(){toggleDoor("R")};
+$("bC").onclick=toggleCam;
+document.addEventListener("keydown",function(ev){
+  var k=ev.key.toLowerCase();
+  if(k==="a"||k==="arrowleft")toggleDoor("L");
+  else if(k==="d"||k==="arrowright")toggleDoor("R");
+  else if(k===" "||k==="s"||k==="arrowdown"){ev.preventDefault();toggleCam()}
+  else if(k>="1"&&k<="6"&&S&&S.cam){S.sel=ORDER[+k-1];render()}
+});
+$("fish").onclick=function(){
+  if(!S||!S.fishOn)return;
+  S.fishOn=false;S.fishT=12+Math.random()*10;$("fish").style.display="none";snd("win");
+};
+
+function begin(){
+  ["menu","over","win","scare"].forEach(function(i){$(i).classList.remove("show")});
+  newNight();last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+}
+function setMenu(){$("start").textContent=(night>1?"Continue: Night ":"Start Night ")+night;$("reset").style.display=night>1?"":"none"}
+setMenu();
+$("start").onclick=begin;
+$("reset").onclick=function(){night=1;best=1;try{localStorage.setItem("snw_night",1)}catch(e){};setMenu();begin()};
+$("retry").onclick=begin;
+$("next").onclick=begin;
+})();
+</script>
+</body>
+</html>

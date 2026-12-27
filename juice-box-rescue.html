@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Juice Box Rescue</title>
+<meta name="claude:search" content="Juice Box Rescue is a small platform game. A juice box runs and jumps through two levels to free its orange cola and watermelon friends from ice blocks. All characters are emoji.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#123;font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%}
+.b{position:fixed;bottom:24px;width:74px;height:74px;border-radius:50%;border:0;background:#fff9;font-size:34px;touch-action:none;-webkit-touch-callout:none}
+#l{left:16px}#r{left:104px}#j{right:16px;width:92px;height:92px}
+</style></head><body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<canvas id="c"></canvas>
+<button class="b" id="l" aria-label="Left">⬅️</button><button class="b" id="r" aria-label="Right">➡️</button><button class="b" id="j" aria-label="Jump">⬆️</button>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let W,H,S;function size(){const d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;S=c.height/600;W=c.width/S;H=600;}
+addEventListener('resize',size);size();
+const G=440;
+const L=[
+{n:'Orange Cola',f:'🍊',sky:'#8fd3ff',ground:'#5cb85c',len:2200,pits:[[700,800],[1450,1560]],foes:[[1050,'🐝',0],[1800,'🐌',1]]},
+{n:'Watermelon',f:'🍉',sky:'#2b3a67',ground:'#e8f4ff',len:3200,pits:[[500,620],[1100,1230],[1750,1870],[2500,2640]],foes:[[850,'🦇',0],[1450,'🐧',1],[2150,'🦇',0],[2900,'🐧',1]]}];
+let lv=0,p,foes,drops,got=0,hearts=3,state='start',t=0,saved=[],cam=0;
+const k={l:0,r:0};let jumpQ=0;
+function load(){const l=L[lv];p={x:80,y:G,vx:0,vy:0,air:0,safe:0,back:80};
+foes=l.foes.map(([X,e,w])=>({x:X,home:X,e,w,y:w?G:G-110,dead:0}));
+drops=[];for(let X=300;X<l.len-200;X+=260)drops.push({x:X,y:G-60-(X%520?0:60),on:1});cam=0;}
+function hurt(){hearts--;p.safe=90;if(hearts<=0)state='over';}
+function jump(){if(state==='play'){jumpQ=8}else next();}
+function next(){if(state==='start'){state='play';load()}else if(state==='saved'){lv++;if(lv>=L.length)state='win';else{state='play';load()}}else if(state==='over'){hearts=3;state='play';load()}else if(state==='win'){lv=0;got=0;hearts=3;saved=[];state='play';load()}}
+function step(){t++;if(state!=='play')return;const l=L[lv];
+p.vx=(k.r-k.l)*5;p.x=Math.max(30,p.x+p.vx);
+const pit=l.pits.find(q=>p.x>q[0]+10&&p.x<q[1]-10);
+if(jumpQ>0){jumpQ--;if(p.air<6){p.vy=-14.5;p.air=9;jumpQ=0}}
+p.vy+=.7;p.y+=p.vy;p.air++;
+if(p.y>=G&&!pit&&p.y<G+30){p.y=G;p.vy=0;p.air=0;const near=l.pits.some(q=>p.x>q[0]-60&&p.x<q[1]+60);if(!near)p.back=p.x;}
+if(p.y>H+80){p.x=p.back;p.y=G;p.vy=0;hurt();}
+if(p.safe)p.safe--;
+for(const f of foes){if(f.dead)continue;f.x=f.home+Math.sin(t/45+f.home)*90*(f.w?.8:1);if(!f.w)f.y=G-90+Math.sin(t/25)*50;
+if(Math.abs(f.x-p.x)<42&&Math.abs(f.y-p.y)<46){if(p.vy>1&&p.y<f.y-8){f.dead=1;p.vy=-11}else if(!p.safe)hurt();}}
+for(const d of drops)if(d.on&&Math.abs(d.x-p.x)<38&&Math.abs(d.y-p.y)<50){d.on=0;got++}
+if(p.x>l.len-60&&state==='play'){p.x=l.len-60;state='saved';saved.push(l.f);k.l=k.r=0;}
+cam=Math.max(0,Math.min(p.x-W*.35,l.len+100-W));}
+function em(e,X,Y,s,flip){x.save();x.translate(X,Y);if(flip)x.scale(-1,1);x.font=s+'px serif';x.textAlign='center';x.textBaseline='bottom';x.fillStyle='#000';x.fillText(e,0,0);x.restore();}
+function txt(s,Y,z){x.textAlign='center';x.textBaseline='middle';let f=z;x.font='bold '+f+'px system-ui';while(x.measureText(s).width>W-30){f--;x.font='bold '+f+'px system-ui'}x.lineWidth=6;x.strokeStyle='#000a';x.strokeText(s,W/2,Y);x.fillStyle='#fff';x.fillText(s,W/2,Y);}
+function draw(){x.setTransform(S,0,0,S,0,0);const l=L[Math.min(lv,1)];x.fillStyle=l.sky;x.fillRect(0,0,W,H);
+if(state==='start'){em('🧃',W/2,230,120);txt('Juice Box Rescue',290,44);em('🍊 🍉',W/2,380,52);txt('Your friends are frozen. Go save them!',420,22);txt('Tap ⬆️ to start',460,26);return;}
+if(state==='win'){em('🎉',W/2,190,90);em('🍊🧃🍉',W/2,320,64);txt('Everyone is saved!',380,40);txt('💧 '+got+' drops · tap ⬆️ to play again',430,22);return;}
+x.save();x.translate(-cam,0);
+for(let X=100;X<l.len;X+=420)em(lv===1?'⭐':'☁️',X+cam*.4,150+(X%3)*20,lv===1?26:60);
+x.fillStyle=l.ground;let a=-50;for(const q of l.pits){x.fillRect(a,G,q[0]-a,H-G);a=q[1]}x.fillRect(a,G,l.len+W-a,H-G);
+for(const d of drops)if(d.on)em('💧',d.x,d.y,32);
+for(const f of foes)if(!f.dead)em(f.e,f.x,f.y+6,50);
+const free=state==='saved';
+if(!free){em('🧊',l.len,G+10,100);x.globalAlpha=.75;em(l.f,l.len,G-14,54);x.globalAlpha=1;}else{em(l.f,l.len+20,G-Math.abs(Math.sin(t/10))*40,70);em('✨',l.len+40,G-90,44);}
+if(!p.safe||t%10<5)em('🧃',p.x,p.y+6-(p.vx&&!p.air?Math.abs(Math.sin(t/5))*6:0),66,p.vx<0);
+x.restore();
+x.textAlign='left';x.textBaseline='top';x.font='28px serif';x.fillStyle='#000';x.fillText('❤️'.repeat(Math.max(0,hearts)),14,18);x.fillText('💧'+got+'  '+saved.join(''),14,56);
+if(state==='play'&&p.x<320)txt('Save '+l.n+' '+l.f,140,30);
+if(free){txt('You saved '+l.n+'! '+l.f,200,36);txt('Tap ⬆️ to continue',250,24);}
+if(state==='over'){txt('Out of juice!',200,44);txt('Tap ⬆️ to try this level again',250,24);}}
+function hold(id,d){const b=document.getElementById(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);k[d]=1};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>k[d]=0;}
+hold('l','l');hold('r','r');
+document.getElementById('j').onpointerdown=e=>{e.preventDefault();jump()};
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')k.l=1;if(e.key==='ArrowRight')k.r=1;if((e.key===' '||e.key==='ArrowUp')&&!e.repeat){e.preventDefault();jump()}});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft')k.l=0;if(e.key==='ArrowRight')k.r=0});
+let last=0,acc=0;function loop(n){acc+=Math.min(100,n-last);last=n;while(acc>16.6){step();acc-=16.6}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>

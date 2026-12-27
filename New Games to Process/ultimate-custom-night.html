@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ultimate Custom Night</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;}
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#050308;overflow:hidden;font-family:'Arial Black',Arial,sans-serif;}
+  #game-wrap{position:relative;width:100vw;height:100vh;overflow:hidden;}
+  #three-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+
+  .title-font{font-family:'Arial Black',Arial,sans-serif;letter-spacing:2px;}
+  .glow-btn{background:linear-gradient(180deg,#2a1830,#160b1c);border:2px solid #ff3d5a;color:#ffdfe4;
+    padding:12px 22px;border-radius:10px;font-size:0.85rem;font-weight:900;letter-spacing:1px;cursor:pointer;
+    box-shadow:0 0 0 rgba(255,61,90,0);transition:box-shadow .2s,transform .1s;}
+  .glow-btn:active{transform:scale(0.96);}
+  .glow-btn.on{box-shadow:0 0 18px 4px rgba(255,61,90,0.55);}
+  .pill{padding:6px 14px;border-radius:999px;background:#150b1a;border:1px solid #3a2440;color:#c9b8d4;font-size:0.7rem;font-weight:800;letter-spacing:1px;}
+
+  /* ---------- START SCREEN ---------- */
+  #start-screen{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 30%,#1a0e22,#050308 70%);padding:24px;text-align:center;}
+  #start-screen h1{font-size:2.4rem;color:#ff3d5a;text-shadow:0 0 24px rgba(255,61,90,.65);margin:0 0 4px;}
+  #start-screen .sub{color:#a89bbf;font-size:0.8rem;letter-spacing:3px;margin-bottom:26px;}
+  #start-screen .blurb{max-width:380px;color:#8e7fa0;font-size:0.78rem;line-height:1.6;margin-bottom:26px;}
+
+  /* ---------- SELECT SCREEN ---------- */
+  #select-screen{position:absolute;inset:0;z-index:45;display:none;flex-direction:column;background:#0a0510;padding:14px 10px 10px;}
+  #select-header{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 10px;flex-shrink:0;}
+  #select-header h2{color:#ff3d5a;font-size:1.05rem;margin:0;letter-spacing:1px;}
+  #preset-row{display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 10px;flex-shrink:0;}
+  .preset-btn{flex:1;min-width:44px;padding:8px 4px;background:#160b1c;border:1px solid #3a2440;color:#c9b8d4;
+    border-radius:8px;font-size:0.62rem;font-weight:800;text-align:center;}
+  #roster-scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 4px 8px;}
+  #roster-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+  .char-card{background:#130a19;border:1px solid #2a1a32;border-radius:10px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:5px;}
+  .char-card.active{border-color:#ff3d5a;box-shadow:0 0 10px rgba(255,61,90,.35);}
+  .char-icon{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:0.72rem;font-weight:900;color:#0a0510;text-shadow:none;flex-shrink:0;}
+  .char-name{color:#e8dfee;font-size:0.62rem;font-weight:800;text-align:center;line-height:1.15;height:2.1em;overflow:hidden;}
+  .char-lane{color:#7a6d8a;font-size:0.52rem;letter-spacing:0.5px;}
+  .slider-row{display:flex;align-items:center;gap:6px;width:100%;}
+  .slider-row input[type=range]{flex:1;height:20px;accent-color:#ff3d5a;}
+  .slider-val{color:#ff3d5a;font-size:0.72rem;font-weight:900;width:22px;text-align:center;}
+  #select-footer{flex-shrink:0;padding:10px 4px 4px;display:flex;flex-direction:column;align-items:center;gap:8px;}
+  #power-total{color:#8e7fa0;font-size:0.66rem;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute;inset:0;z-index:20;display:none;pointer-events:none;}
+  #hud-top{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;}
+  #clock-box{pointer-events:auto;}
+  #clock-box .pill{font-size:0.9rem;}
+  #power-box{pointer-events:auto;display:flex;flex-direction:column;align-items:flex-end;gap:3px;}
+  #power-bar-bg{width:110px;height:9px;background:#1a1020;border-radius:5px;overflow:hidden;border:1px solid #3a2440;}
+  #power-bar-fill{height:100%;width:100%;background:linear-gradient(90deg,#ffd23d,#8affc1);transition:width .3s;}
+  #power-label{font-size:0.6rem;color:#a89bbf;}
+
+  #warn-stack{position:absolute;top:56px;left:10px;right:10px;display:flex;flex-direction:column;gap:5px;align-items:center;pointer-events:none;}
+  .warn-chip{background:rgba(255,20,40,0.85);color:#fff;font-size:0.66rem;font-weight:900;padding:6px 12px;border-radius:8px;
+    box-shadow:0 0 14px rgba(255,20,40,.7);animation:pulse-warn 0.6s infinite alternate;}
+  @keyframes pulse-warn{from{opacity:0.75;}to{opacity:1;}}
+
+  #bottom-controls{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-end;
+    padding:0 10px;pointer-events:none;}
+  .side-controls{display:flex;flex-direction:column;gap:8px;pointer-events:auto;}
+  .side-controls.right{align-items:flex-end;}
+  .door-btn,.vent-btn{width:64px;height:50px;border-radius:8px;border:2px solid #3a2440;background:#160b1c;color:#c9b8d4;
+    font-size:0.56rem;font-weight:900;line-height:1.3;}
+  .door-btn.closed,.vent-btn.closed{background:#2a1830;border-color:#ff3d5a;color:#ffdfe4;box-shadow:0 0 10px rgba(255,61,90,.5);}
+  .door-btn.danger,.vent-btn.danger{animation:pulse-warn 0.4s infinite alternate;border-color:#ff1428;}
+
+  #center-controls{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;
+    align-items:center;gap:8px;pointer-events:auto;}
+  #cam-toggle-btn{width:90px;height:50px;border-radius:10px;border:2px solid #3a2440;background:#160b1c;color:#c9b8d4;
+    font-size:0.6rem;font-weight:900;}
+  #cam-toggle-btn.on{border-color:#8affc1;box-shadow:0 0 12px rgba(138,255,193,.5);}
+
+  #context-action{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);display:none;pointer-events:auto;z-index:22;}
+  #context-action button{width:170px;height:56px;border-radius:12px;border:3px solid #ffd23d;background:#2a1a10;color:#ffe9a8;
+    font-size:0.78rem;font-weight:900;box-shadow:0 0 20px rgba(255,210,61,.55);}
+  #context-action button:active{transform:scale(0.95);}
+
+  /* ---------- CAMERA PANEL ---------- */
+  #cam-panel{position:absolute;inset:0;z-index:30;background:#000;display:none;flex-direction:column;}
+  #cam-view{flex:1;position:relative;background:radial-gradient(ellipse at center,#1a1220,#000 75%);
+    display:flex;align-items:center;justify-content:center;overflow:hidden;}
+  #cam-static{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,0.03) 0px,rgba(255,255,255,0.03) 1px,transparent 1px,transparent 3px);
+    pointer-events:none;opacity:0.5;}
+  #cam-vignette{position:absolute;inset:0;box-shadow:inset 0 0 80px 30px #000;pointer-events:none;}
+  #cam-label{position:absolute;top:10px;left:14px;color:#8affc1;font-size:0.72rem;font-weight:900;letter-spacing:1px;}
+  #cam-figure{width:120px;height:150px;border-radius:50% 50% 40% 40%;display:flex;align-items:center;justify-content:center;
+    font-size:1.4rem;color:#0a0510;font-weight:900;transition:opacity .25s;}
+  #cam-empty{color:#4a3d54;font-size:0.7rem;letter-spacing:1px;}
+  #cam-close{position:absolute;top:8px;right:10px;background:rgba(255,20,40,0.85);color:#fff;border:none;border-radius:6px;
+    padding:8px 14px;font-size:0.9rem;font-weight:900;pointer-events:auto;z-index:32;}
+  #cam-wind-btn{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);display:none;pointer-events:auto;}
+  #cam-wind-btn button{padding:12px 22px;border-radius:10px;border:2px solid #8affc1;background:#0a2016;color:#8affc1;font-size:0.75rem;font-weight:900;}
+  #cam-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:#111;padding:2px;pointer-events:auto;flex-shrink:0;}
+  .cam-btn{padding:9px 2px;background:#150f1e;color:#a89bbf;border:none;font-size:0.52rem;font-weight:800;line-height:1.35;position:relative;}
+  .cam-btn.selected{background:#2a2040;color:#8affc1;}
+  .cam-btn .dot{position:absolute;top:3px;right:5px;width:6px;height:6px;border-radius:50%;background:#ff3d5a;display:none;}
+  .cam-btn.hot .dot{display:block;}
+
+  /* ---------- JUMPSCARE / END ---------- */
+  #jumpscare-screen{position:absolute;inset:0;z-index:60;display:none;background:#000;align-items:center;justify-content:center;}
+  #jumpscare-flash{position:absolute;inset:0;background:#fff;opacity:0;}
+  #jumpscare-name{position:relative;color:#ff1428;font-size:2.6rem;text-shadow:0 0 30px rgba(255,20,40,.9);}
+
+  #end-screen{position:absolute;inset:0;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;
+    background:#050308;text-align:center;padding:24px;}
+  #end-title{font-size:2.2rem;margin-bottom:10px;}
+  #end-title.win{color:#8affc1;text-shadow:0 0 18px rgba(138,255,193,.6);}
+  #end-title.lose{color:#ff4d4d;text-shadow:0 0 18px rgba(255,77,77,.6);}
+  #end-msg{max-width:380px;color:#a89bbf;font-size:0.82rem;line-height:1.6;margin-bottom:22px;}
+
+  @media (max-width:400px){
+    .door-btn,.vent-btn{width:54px;height:44px;font-size:0.5rem;}
+    #cam-toggle-btn{width:76px;height:44px;}
+    #start-screen h1{font-size:1.9rem;}
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="three-canvas"></canvas>
+
+  <!-- START -->
+  <div id="start-screen">
+    <h1 class="title-font">ULTIMATE CUSTOM NIGHT</h1>
+    <div class="sub">FINN'S ARCADE CROSSOVER NIGHT</div>
+    <div class="blurb">
+      Twenty threats from three different nights, all at once.<br><br>
+      <b>Doors</b> stop the chargers. <b>Vents</b> stop the crawlers.
+      <b>Cameras</b> keep the watchers in check &mdash; but some of them only move when you AREN'T looking.
+      When the power dies, so do you. Survive to 6AM.
+    </div>
+    <button class="glow-btn" id="to-select-btn">BUILD YOUR NIGHT</button>
+  </div>
+
+  <!-- SELECT -->
+  <div id="select-screen">
+    <div id="select-header">
+      <h2>CUSTOM NIGHT</h2>
+      <div class="pill" id="active-count">0/20 ACTIVE</div>
+    </div>
+    <div id="preset-row">
+      <div class="preset-btn" data-preset="0">ALL 0</div>
+      <div class="preset-btn" data-preset="1">ALL 1</div>
+      <div class="preset-btn" data-preset="4">ALL 4</div>
+      <div class="preset-btn" data-preset="10">ALL 10</div>
+      <div class="preset-btn" data-preset="20">ALL 20</div>
+      <div class="preset-btn" data-preset="rand">RANDOM</div>
+    </div>
+    <div id="roster-scroll">
+      <div id="roster-grid"></div>
+    </div>
+    <div id="select-footer">
+      <div id="power-total">Difficulty: 0 / 400</div>
+      <button class="glow-btn" id="start-night-btn">START NIGHT</button>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="hud-top">
+      <div id="clock-box"><div class="pill" id="clock-label">12:00 AM</div></div>
+      <div id="power-box">
+        <div class="pill" id="power-pct">POWER 100%</div>
+        <div id="power-bar-bg"><div id="power-bar-fill"></div></div>
+      </div>
+    </div>
+    <div id="warn-stack"></div>
+
+    <div id="bottom-controls">
+      <div class="side-controls">
+        <button class="door-btn" id="door-L-btn">LEFT<br>DOOR</button>
+        <button class="vent-btn" id="vent-L-btn">LEFT<br>VENT</button>
+      </div>
+      <div class="side-controls right">
+        <button class="door-btn" id="door-R-btn">RIGHT<br>DOOR</button>
+        <button class="vent-btn" id="vent-R-btn">RIGHT<br>VENT</button>
+      </div>
+    </div>
+    <div id="center-controls">
+      <button id="cam-toggle-btn">CAMERAS</button>
+    </div>
+    <div id="context-action"><button id="context-btn">ACT</button></div>
+  </div>
+
+  <!-- CAMERA PANEL -->
+  <div id="cam-panel">
+    <div id="cam-view">
+      <div id="cam-static"></div>
+      <div id="cam-vignette"></div>
+      <div id="cam-label">CAM --</div>
+      <div id="cam-figure" style="display:none;"></div>
+      <div id="cam-empty">NO MOVEMENT</div>
+      <button id="cam-close">CLOSE</button>
+      <div id="cam-wind-btn"><button id="wind-btn">WIND MUSIC BOX</button></div>
+    </div>
+    <div id="cam-grid"></div>
+  </div>
+
+  <!-- JUMPSCARE -->
+  <div id="jumpscare-screen">
+    <div id="jumpscare-flash"></div>
+    <div id="jumpscare-name"></div>
+  </div>
+
+  <!-- END -->
+  <div id="end-screen">
+    <div id="end-title" class="title-font"></div>
+    <div id="end-msg"></div>
+    <button class="glow-btn" id="end-restart-btn">BACK TO CUSTOM NIGHT</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+'use strict';
+
+// =========================================================================
+// CHARACTER ROSTER
+// lanes: DOOR, VENT, CAMWATCH, INVERSE, MUSICBOX, MASK, TANK
+// =========================================================================
+var CHARACTERS = [
+  { id:'gingerbrave',   name:'GingerBrave',       lane:'DOOR',     side:'L', color:'#ff8a3d', letter:'GB', from:'Cookie Night Watch' },
+  { id:'musicman',      name:'Music Man',         lane:'DOOR',     side:'L', color:'#7a5c3e', letter:'MM', from:'Deep Secret' },
+  { id:'orville',       name:'Orville Elephant',  lane:'DOOR',     side:'L', color:'#4a90d9', letter:'OE', from:'Deep Secret' },
+  { id:'ftfoxy',        name:'Funtime Foxy',      lane:'DOOR',     side:'R', color:'#e8e8f0', letter:'FF', from:'Deep Secret' },
+  { id:'nightmares',    name:'The Nightmares',    lane:'DOOR',     side:'R', color:'#7b0000', letter:'NM', from:'Deep Secret' },
+  { id:'springtrap',    name:'Springtrap',        lane:'DOOR',     side:'R', color:'#7a8c5c', letter:'ST', from:'Best Secret in the World' },
+
+  { id:'mangle',        name:'Mangle',            lane:'VENT',     side:'L', cam:'mangle',       color:'#ff5da2', letter:'MG', from:'Deep Secret' },
+  { id:'stitchwraith',  name:'The Stitchwraith',  lane:'VENT',     side:'L', cam:'stitchwraith',  color:'#4a3d5c', letter:'SW', from:'Best Secret in the World' },
+  { id:'lolbit',        name:'LolBit',            lane:'VENT',     side:'R', cam:'lolbit',        color:'#c084fc', letter:'LB', from:'Deep Secret / Rebuild' },
+
+  { id:'balloonboy',    name:'Balloon Boy',       lane:'CAMWATCH', cam:'bb',        color:'#3d5cff', letter:'BB', from:'Deep Secret' },
+  { id:'elchip',        name:'El Chip',           lane:'CAMWATCH', cam:'elchip',    color:'#ffca3d', letter:'EC', from:'Deep Secret' },
+  { id:'secpuppet',     name:'Security Puppet',   lane:'CAMWATCH', cam:'secpuppet',color:'#2e2e3e', letter:'SP', from:'Best Secret in the World' },
+  { id:'cupcake',       name:'Mr. Cupcake',       lane:'CAMWATCH', cam:'cupcake',   color:'#ff9dc4', letter:'MC', from:'Best Secret in the World' },
+  { id:'sun',           name:'Sun',               lane:'CAMWATCH', cam:'sun',       color:'#ffd23d', letter:'SU', from:'Best Secret in the World' },
+
+  { id:'sherbet',       name:'Sherbet Cookie',    lane:'INVERSE',  cam:'sherbet',   color:'#8fe1ff', letter:'SC', from:'Cookie Night Watch' },
+  { id:'plushtrap',     name:'Plushtrap',         lane:'INVERSE',  cam:'plushtrap', color:'#b5651d', letter:'PT', from:'Deep Secret' },
+  { id:'moon',          name:'Moon',              lane:'INVERSE',  cam:'moon',      color:'#3d3d6b', letter:'MO', from:'Best Secret in the World' },
+
+  { id:'puppet',        name:'The Puppet',        lane:'MUSICBOX', cam:'puppet',    color:'#1a1a2e', letter:'PP', from:'Deep Secret' },
+  { id:'freddyfb',       name:'Freddy Fazbear',    lane:'MASK',     color:'#8a5a2e', letter:'FB', from:'Deep Secret' },
+  { id:'tank',           name:'Tank',              lane:'TANK',     cam:'tank',      color:'#8bc34a', letter:'TK', from:'Hide From The Tank' }
+];
+
+var CAMS = ['bb','elchip','secpuppet','cupcake','sun','sherbet','plushtrap','moon','puppet','tank'];
+
+// =========================================================================
+// GAME STATE
+// =========================================================================
+var state = null;
+function makeFreshState(){
+  var s = {
+    power: 100,
+    running: false,
+    elapsed: 0,             // seconds since night start
+    nightLenSec: 270,       // real seconds for a full 12AM-6AM night
+    doorClosed: { L:false, R:false },
+    doorLockUntil: { L:0, R:0 },
+    ventClosed: { L:false, R:false },
+    cameraOpen: false,
+    currentCam: null,
+    charStates: {},          // id -> {level, meter, mode, deadline}
+    maskActive: false,
+    maskHolding: false,
+    maskDeadline: 0,
+    puppetMeter: 100,
+    puppetGraceUntil: 0,
+    tankPhase: 'idle',       // idle, warning, sweep
+    tankDeadline: 0,
+    powerDownActive: false,
+    ended: false
+  };
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    s.charStates[c.id] = { level:0, meter:0, mode:'idle', deadline:0, cooldownUntil:0 };
+  }
+  return s;
+}
+
+// =========================================================================
+// DOM REFS
+// =========================================================================
+function $(id){ return document.getElementById(id); }
+var startScreen = $('start-screen');
+var selectScreen = $('select-screen');
+var hud = $('hud');
+var camPanel = $('cam-panel');
+var jumpscareScreen = $('jumpscare-screen');
+var endScreen = $('end-screen');
+var rosterGrid = $('roster-grid');
+var activeCountEl = $('active-count');
+var powerTotalEl = $('power-total');
+var clockLabel = $('clock-label');
+var powerPct = $('power-pct');
+var powerBarFill = $('power-bar-fill');
+var warnStack = $('warn-stack');
+var contextAction = $('context-action');
+var contextBtn = $('context-btn');
+var camGrid = $('cam-grid');
+var camLabel = $('cam-label');
+var camFigure = $('cam-figure');
+var camEmpty = $('cam-empty');
+var camWindBtn = $('cam-wind-btn');
+
+// =========================================================================
+// SELECT SCREEN BUILD
+// =========================================================================
+function buildRoster(){
+  rosterGrid.innerHTML = '';
+  for (var i=0;i<CHARACTERS.length;i++){
+    (function(c){
+      var card = document.createElement('div');
+      card.className = 'char-card';
+      card.id = 'card-' + c.id;
+
+      var icon = document.createElement('div');
+      icon.className = 'char-icon';
+      icon.style.background = c.color;
+      icon.textContent = c.letter;
+      card.appendChild(icon);
+
+      var nameEl = document.createElement('div');
+      nameEl.className = 'char-name';
+      nameEl.textContent = c.name;
+      card.appendChild(nameEl);
+
+      var laneEl = document.createElement('div');
+      laneEl.className = 'char-lane';
+      laneEl.textContent = laneLabel(c.lane) + (c.side ? (' ' + c.side) : '');
+      card.appendChild(laneEl);
+
+      var row = document.createElement('div');
+      row.className = 'slider-row';
+      var slider = document.createElement('input');
+      slider.type = 'range'; slider.min = '0'; slider.max = '20'; slider.value = '0';
+      slider.id = 'slider-' + c.id;
+      var val = document.createElement('div');
+      val.className = 'slider-val'; val.id = 'val-' + c.id; val.textContent = '0';
+      row.appendChild(slider); row.appendChild(val);
+      card.appendChild(row);
+
+      slider.addEventListener('input', function(){
+        val.textContent = slider.value;
+        if (parseInt(slider.value,10) > 0){ card.className = 'char-card active'; }
+        else { card.className = 'char-card'; }
+        updateFooter();
+      });
+
+      rosterGrid.appendChild(card);
+    })(CHARACTERS[i]);
+  }
+  updateFooter();
+}
+function laneLabel(lane){
+  if (lane==='DOOR') return 'DOOR';
+  if (lane==='VENT') return 'VENT';
+  if (lane==='CAMWATCH') return 'WATCH & RESET';
+  if (lane==='INVERSE') return 'WATCH CONTINUOUSLY';
+  if (lane==='MUSICBOX') return 'MUSIC BOX';
+  if (lane==='MASK') return 'MASK';
+  if (lane==='TANK') return 'POWER DOWN';
+  return '';
+}
+function updateFooter(){
+  var active = 0, total = 0;
+  for (var i=0;i<CHARACTERS.length;i++){
+    var v = parseInt($('slider-'+CHARACTERS[i].id).value,10);
+    total += v;
+    if (v>0) active++;
+  }
+  activeCountEl.textContent = active + '/20 ACTIVE';
+  powerTotalEl.textContent = 'Difficulty: ' + total + ' / 400';
+}
+
+document.addEventListener('click', function(e){
+  if (e.target && e.target.classList && e.target.classList.contains('preset-btn')){
+    var p = e.target.getAttribute('data-preset');
+    for (var i=0;i<CHARACTERS.length;i++){
+      var sl = $('slider-'+CHARACTERS[i].id);
+      var vv = $('val-'+CHARACTERS[i].id);
+      var newVal = 0;
+      if (p === 'rand'){ newVal = Math.floor(Math.random()*21); }
+      else { newVal = parseInt(p,10); }
+      sl.value = String(newVal);
+      vv.textContent = String(newVal);
+      var card = $('card-'+CHARACTERS[i].id);
+      card.className = (newVal>0) ? 'char-card active' : 'char-card';
+    }
+    updateFooter();
+  }
+});
+
+// =========================================================================
+// THREE.JS SCENE (simple office: two doors, two vents, desk)
+// =========================================================================
+var scene, camera, renderer;
+var doorMeshL, doorMeshR, ventMeshL, ventMeshR, maskFigure;
+function initScene(){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05030a);
+  scene.fog = new THREE.Fog(0x05030a, 6, 22);
+
+  camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.1, 100);
+  camera.position.set(0, 1.55, 3.4);
+  camera.lookAt(0,1.3,-4);
+
+  renderer = new THREE.WebGLRenderer({ canvas: $('three-canvas'), antialias:true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+
+  var amb = new THREE.AmbientLight(0x332244, 0.55);
+  scene.add(amb);
+  var desk = new THREE.PointLight(0xffcc88, 0.7, 8);
+  desk.position.set(0,1.6,1.5);
+  scene.add(desk);
+
+  // floor
+  var floor = new THREE.Mesh(new THREE.BoxGeometry(10,0.2,14), new THREE.MeshLambertMaterial({color:0x120a18}));
+  floor.position.set(0,-0.1,-3);
+  scene.add(floor);
+
+  // back wall
+  var backWall = new THREE.Mesh(new THREE.BoxGeometry(10,5,0.2), new THREE.MeshLambertMaterial({color:0x1a1022}));
+  backWall.position.set(0,2.3,-9.9);
+  scene.add(backWall);
+
+  // desk
+  var desk1 = new THREE.Mesh(new THREE.BoxGeometry(3.2,0.9,1.1), new THREE.MeshLambertMaterial({color:0x2a1c14}));
+  desk1.position.set(0,0.45,1.9);
+  scene.add(desk1);
+  var monitor = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.6,0.08), new THREE.MeshBasicMaterial({color:0x113322}));
+  monitor.position.set(0,1.15,1.5);
+  scene.add(monitor);
+
+  // left frame / door
+  var frameL = new THREE.Mesh(new THREE.BoxGeometry(1.6,3.2,0.3), new THREE.MeshLambertMaterial({color:0x140c1a}));
+  frameL.position.set(-4.2,1.9,-1.5);
+  scene.add(frameL);
+  doorMeshL = new THREE.Mesh(new THREE.BoxGeometry(1.5,3.1,0.15), new THREE.MeshLambertMaterial({color:0x4a1420}));
+  doorMeshL.position.set(-4.2,-1.4,-1.5); // starts lowered/open (below floor visually hidden)
+  scene.add(doorMeshL);
+
+  // right frame / door
+  var frameR = new THREE.Mesh(new THREE.BoxGeometry(1.6,3.2,0.3), new THREE.MeshLambertMaterial({color:0x140c1a}));
+  frameR.position.set(4.2,1.9,-1.5);
+  scene.add(frameR);
+  doorMeshR = new THREE.Mesh(new THREE.BoxGeometry(1.5,3.1,0.15), new THREE.MeshLambertMaterial({color:0x14304a}));
+  doorMeshR.position.set(4.2,-1.4,-1.5);
+  scene.add(doorMeshR);
+
+  // vents (small hatches, below doors)
+  var ventHoleL = new THREE.Mesh(new THREE.BoxGeometry(1.0,0.8,0.1), new THREE.MeshBasicMaterial({color:0x000000}));
+  ventHoleL.position.set(-2.6,0.6,-3.0);
+  scene.add(ventHoleL);
+  ventMeshL = new THREE.Mesh(new THREE.BoxGeometry(1.0,0.8,0.12), new THREE.MeshLambertMaterial({color:0x4a1420}));
+  ventMeshL.position.set(-2.6,-1.0,-3.0);
+  scene.add(ventMeshL);
+
+  var ventHoleR = new THREE.Mesh(new THREE.BoxGeometry(1.0,0.8,0.1), new THREE.MeshBasicMaterial({color:0x000000}));
+  ventHoleR.position.set(2.6,0.6,-3.0);
+  scene.add(ventHoleR);
+  ventMeshR = new THREE.Mesh(new THREE.BoxGeometry(1.0,0.8,0.12), new THREE.MeshLambertMaterial({color:0x14304a}));
+  ventMeshR.position.set(2.6,-1.0,-3.0);
+  scene.add(ventMeshR);
+
+  // mask figure (hidden by default)
+  maskFigure = new THREE.Group();
+  var head = new THREE.Mesh(new THREE.BoxGeometry(0.55,0.55,0.5), new THREE.MeshLambertMaterial({color:0x8a5a2e}));
+  head.position.set(0,1.55,0.9);
+  maskFigure.add(head);
+  var earL = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.18,0.15), new THREE.MeshLambertMaterial({color:0x8a5a2e}));
+  earL.position.set(-0.22,1.9,0.9);
+  maskFigure.add(earL);
+  var earR = earL.clone(); earR.position.x = 0.22; maskFigure.add(earR);
+  var eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.1,0.1,0.05), new THREE.MeshBasicMaterial({color:0x000000}));
+  eyeL.position.set(-0.13,1.58,1.16);
+  maskFigure.add(eyeL);
+  var eyeR = eyeL.clone(); eyeR.position.x = 0.13; maskFigure.add(eyeR);
+  maskFigure.visible = false;
+  scene.add(maskFigure);
+
+  window.addEventListener('resize', onResize);
+}
+function onResize(){
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+var animClock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  var dt = animClock.getDelta();
+
+  var doorTargetL = state && state.doorClosed.L ? 1.6 : -1.4;
+  doorMeshL.position.y += (doorTargetL - doorMeshL.position.y) * Math.min(1, dt*6);
+  var doorTargetR = state && state.doorClosed.R ? 1.6 : -1.4;
+  doorMeshR.position.y += (doorTargetR - doorMeshR.position.y) * Math.min(1, dt*6);
+
+  var ventTargetL = state && state.ventClosed.L ? 0.6 : -1.0;
+  ventMeshL.position.y += (ventTargetL - ventMeshL.position.y) * Math.min(1, dt*6);
+  var ventTargetR = state && state.ventClosed.R ? 0.6 : -1.0;
+  ventMeshR.position.y += (ventTargetR - ventMeshR.position.y) * Math.min(1, dt*6);
+
+  maskFigure.visible = !!(state && state.maskActive);
+  if (state && state.tankPhase === 'sweep'){
+    renderer.setClearColor(0x220505);
+  } else {
+    renderer.setClearColor(0x05030a);
+  }
+
+  renderer.render(scene, camera);
+}
+
+// =========================================================================
+// GAME FLOW
+// =========================================================================
+var gameInterval = null;
+
+$('to-select-btn').addEventListener('click', function(){
+  startScreen.style.display = 'none';
+  selectScreen.style.display = 'flex';
+});
+
+$('start-night-btn').addEventListener('click', function(){
+  state = makeFreshState();
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    state.charStates[c.id].level = parseInt($('slider-'+c.id).value,10);
+  }
+  selectScreen.style.display = 'none';
+  hud.style.display = 'block';
+  buildCamGrid();
+  state.running = true;
+  startNightLoop();
+});
+
+$('end-restart-btn').addEventListener('click', function(){
+  endScreen.style.display = 'none';
+  jumpscareScreen.style.display = 'none';
+  camPanel.style.display = 'none';
+  hud.style.display = 'none';
+  selectScreen.style.display = 'flex';
+});
+
+function startNightLoop(){
+  if (gameInterval) clearInterval(gameInterval);
+  gameInterval = setInterval(tick, 1000);
+}
+
+// -------------------------------------------------------------------------
+// TICK: called once per second
+// -------------------------------------------------------------------------
+function tick(){
+  if (!state || !state.running) return;
+  state.elapsed += 1;
+
+  updateClockAndPower();
+  updateDoorVentLanes();
+  updateCamwatchLanes();
+  updateInverseLanes();
+  updateMusicbox();
+  updateMask();
+  updateTank();
+  renderWarnings();
+  renderContextButton();
+
+  if (state.elapsed >= state.nightLenSec){
+    triggerWin();
+  }
+}
+
+function updateClockAndPower(){
+  var frac = state.elapsed / state.nightLenSec;
+  var hour = Math.floor(frac * 6);
+  var displayHour = (hour === 0) ? 12 : hour;
+  clockLabel.textContent = displayHour + ':00 AM';
+
+  state.power = 100;
+  powerPct.textContent = 'POWER \u221E';
+  powerBarFill.style.width = state.power + '%';
+  if (state.power < 25){ powerBarFill.style.background = 'linear-gradient(90deg,#ff4d4d,#ff8a3d)'; }
+}
+
+function laneOfDoorSide(side){
+  var out = [];
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    if (c.lane==='DOOR' && c.side===side) out.push(c);
+  }
+  return out;
+}
+function laneOfVentSide(side){
+  var out = [];
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    if (c.lane==='VENT' && c.side===side) out.push(c);
+  }
+  return out;
+}
+
+function updateDoorVentLanes(){
+  handleApproachLane(laneOfDoorSide('L'), 'L', 'door');
+  handleApproachLane(laneOfDoorSide('R'), 'R', 'door');
+  handleApproachLane(laneOfVentSide('L'), 'L', 'vent');
+  handleApproachLane(laneOfVentSide('R'), 'R', 'vent');
+}
+
+function handleApproachLane(list, side, kind){
+  var blocked = (kind==='door') ? state.doorClosed[side] : state.ventClosed[side];
+  for (var i=0;i<list.length;i++){
+    var c = list[i];
+    var cs = state.charStates[c.id];
+    if (cs.level <= 0) continue;
+    if (state.elapsed < cs.cooldownUntil) continue;
+
+    if (cs.mode === 'idle'){
+      cs.meter += cs.level * 0.6;
+      if (cs.meter >= 100){
+        cs.mode = 'atbarrier';
+        var window_ = Math.max(2.5, 7 - cs.level*0.22);
+        cs.deadline = state.elapsed + window_;
+      }
+    } else if (cs.mode === 'atbarrier'){
+      if (blocked){
+        cs.mode = 'idle';
+        cs.meter = 0;
+        cs.cooldownUntil = state.elapsed + Math.max(3, 18 - cs.level);
+      } else if (state.elapsed >= cs.deadline){
+        triggerLoss(c.name + ' got through the ' + kind + '.');
+      }
+    }
+  }
+}
+
+function anyAtBarrier(side, kind){
+  var list = (kind==='door') ? laneOfDoorSide(side) : laneOfVentSide(side);
+  for (var i=0;i<list.length;i++){
+    if (state.charStates[list[i].id].mode === 'atbarrier') return list[i];
+  }
+  return null;
+}
+
+function updateCamwatchLanes(){
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    if (c.lane !== 'CAMWATCH') continue;
+    var cs = state.charStates[c.id];
+    if (cs.level <= 0) continue;
+    var watching = (state.cameraOpen && state.currentCam === c.cam);
+    if (watching){
+      cs.meter = Math.max(0, cs.meter - 14);
+    } else {
+      cs.meter += cs.level * 0.55;
+      if (cs.meter >= 100){
+        cs.meter = 0;
+        var riskyRoll = Math.random();
+        if (riskyRoll < (cs.level/20)*0.10){
+          triggerLoss(c.name + ' slipped past while the power spiked.');
+          return;
+        }
+      }
+    }
+  }
+}
+
+function updateInverseLanes(){
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    if (c.lane !== 'INVERSE') continue;
+    var cs = state.charStates[c.id];
+    if (cs.level <= 0) continue;
+    if (state.elapsed < cs.cooldownUntil) continue;
+    var watching = (state.cameraOpen && state.currentCam === c.cam);
+
+    if (cs.mode === 'idle'){
+      if (watching){
+        cs.meter = Math.max(0, cs.meter - 3);
+      } else {
+        cs.meter += cs.level * 0.65;
+      }
+      if (cs.meter >= 100){
+        cs.mode = 'atoffice';
+        var window_ = Math.max(2.5, 6.5 - cs.level*0.2);
+        cs.deadline = state.elapsed + window_;
+      }
+    } else if (cs.mode === 'atoffice'){
+      if (state.elapsed >= cs.deadline){
+        triggerLoss(c.name + ' reached the office.');
+      }
+    }
+  }
+}
+
+function firstInverseAtOffice(){
+  for (var i=0;i<CHARACTERS.length;i++){
+    var c = CHARACTERS[i];
+    if (c.lane==='INVERSE' && state.charStates[c.id].mode==='atoffice') return c;
+  }
+  return null;
+}
+
+function updateMusicbox(){
+  var puppet = null;
+  for (var i=0;i<CHARACTERS.length;i++){ if (CHARACTERS[i].id==='puppet') puppet = CHARACTERS[i]; }
+  var cs = state.charStates['puppet'];
+  if (cs.level <= 0) return;
+  if (state.elapsed < state.puppetGraceUntil) return;
+
+  state.puppetMeter -= cs.level * 0.11;
+  if (state.puppetMeter <= 0){
+    state.puppetMeter = 0;
+    state.puppetGraceUntil = state.elapsed + 3;
+    var watching = (state.cameraOpen && state.currentCam === 'puppet');
+    if (!watching){
+      triggerLoss('The Puppet slipped free of the box.');
+    }
+  }
+}
+
+function updateMask(){
+  var cs = state.charStates['freddyfb'];
+  if (cs.level <= 0) return;
+  if (state.elapsed < cs.cooldownUntil) return;
+
+  if (!state.maskActive){
+    var chance = (cs.level/20) * 0.02;
+    if (Math.random() < chance){
+      state.maskActive = true;
+      state.maskDeadline = state.elapsed + Math.max(2.5, 6 - cs.level*0.18);
+      state.maskHolding = false;
+    }
+  } else {
+    if (!state.maskHolding && state.elapsed >= state.maskDeadline){
+      triggerLoss('Freddy Fazbear was standing right in front of you.');
+    }
+  }
+}
+
+function updateTank(){
+  var cs = state.charStates['tank'];
+  if (cs.level <= 0) return;
+
+  if (state.tankPhase === 'idle'){
+    var chance = (cs.level/20) * 0.018;
+    if (Math.random() < chance){
+      state.tankPhase = 'warning';
+      state.tankDeadline = state.elapsed + 3;
+    }
+  } else if (state.tankPhase === 'warning'){
+    if (state.elapsed >= state.tankDeadline){
+      state.tankPhase = 'sweep';
+      state.tankDeadline = state.elapsed + Math.max(2, 5 - cs.level*0.15);
+    }
+  } else if (state.tankPhase === 'sweep'){
+    if (state.elapsed >= state.tankDeadline){
+      if (state.powerDownActive){
+        state.tankPhase = 'idle';
+      } else {
+        triggerLoss('The Tank swept its light straight across the office.');
+      }
+    }
+  }
+}
+
+// -------------------------------------------------------------------------
+// WARNINGS / CONTEXT BUTTON
+// -------------------------------------------------------------------------
+function renderWarnings(){
+  warnStack.innerHTML = '';
+  var atDoorL = anyAtBarrier('L','door');
+  var atDoorR = anyAtBarrier('R','door');
+  var atVentL = anyAtBarrier('L','vent');
+  var atVentR = anyAtBarrier('R','vent');
+
+  if (atDoorL) addWarn(atDoorL.name.toUpperCase() + ' AT LEFT DOOR');
+  if (atDoorR) addWarn(atDoorR.name.toUpperCase() + ' AT RIGHT DOOR');
+  if (atVentL) addWarn(atVentL.name.toUpperCase() + ' AT LEFT VENT');
+  if (atVentR) addWarn(atVentR.name.toUpperCase() + ' AT RIGHT VENT');
+
+  var inv = firstInverseAtOffice();
+  if (inv) addWarn(inv.name.toUpperCase() + ' IS IN THE OFFICE');
+
+  if (state.maskActive) addWarn('SOMETHING IS AT THE DESK');
+  if (state.tankPhase === 'warning') addWarn('TANK SWEEP INCOMING');
+  if (state.tankPhase === 'sweep') addWarn('TANK SWEEPING \u2014 POWER DOWN NOW');
+  if (state.charStates['puppet'].level>0 && state.puppetMeter < 25) addWarn('MUSIC BOX ALMOST WOUND DOWN');
+
+  document.getElementById('door-L-btn').className = 'door-btn' + (state.doorClosed.L?' closed':'') + (atDoorL?' danger':'');
+  document.getElementById('door-R-btn').className = 'door-btn' + (state.doorClosed.R?' closed':'') + (atDoorR?' danger':'');
+  document.getElementById('vent-L-btn').className = 'vent-btn' + (state.ventClosed.L?' closed':'') + (atVentL?' danger':'');
+  document.getElementById('vent-R-btn').className = 'vent-btn' + (state.ventClosed.R?' closed':'') + (atVentR?' danger':'');
+}
+function addWarn(text){
+  var d = document.createElement('div');
+  d.className = 'warn-chip';
+  d.textContent = text;
+  warnStack.appendChild(d);
+}
+
+function renderContextButton(){
+  var inv = firstInverseAtOffice();
+  if (inv){
+    contextAction.style.display = 'block';
+    contextBtn.textContent = 'WARD OFF ' + inv.name.toUpperCase();
+    contextBtn.onclick = function(){
+      var cs = state.charStates[inv.id];
+      cs.mode = 'idle'; cs.meter = 0;
+      cs.cooldownUntil = state.elapsed + Math.max(3, 16 - cs.level);
+    };
+    return;
+  }
+  if (state.tankPhase === 'sweep' || state.tankPhase === 'warning'){
+    contextAction.style.display = 'block';
+    contextBtn.textContent = state.powerDownActive ? 'HOLDING POWER DOWN...' : 'POWER DOWN';
+    contextBtn.onmousedown = function(){ state.powerDownActive = true; };
+    contextBtn.ontouchstart = function(){ state.powerDownActive = true; };
+    contextBtn.onmouseup = function(){ state.powerDownActive = false; };
+    contextBtn.ontouchend = function(){ state.powerDownActive = false; };
+    return;
+  }
+  if (state.maskActive){
+    contextAction.style.display = 'block';
+    contextBtn.textContent = state.maskHolding ? 'HOLDING MASK...' : 'PUT ON MASK';
+    contextBtn.onmousedown = function(){ state.maskHolding = true; state.maskActive = false; state.charStates['freddyfb'].cooldownUntil = state.elapsed + 10; };
+    contextBtn.ontouchstart = function(){ state.maskHolding = true; state.maskActive = false; state.charStates['freddyfb'].cooldownUntil = state.elapsed + 10; };
+    return;
+  }
+  contextAction.style.display = 'none';
+  state.powerDownActive = false;
+}
+
+// -------------------------------------------------------------------------
+// DOOR / VENT BUTTONS
+// -------------------------------------------------------------------------
+function toggleDoor(side){
+  if (!state) return;
+  if (state.doorClosed[side]){
+    if (state.elapsed < state.doorLockUntil[side]) return; // still locked, must stay closed
+    state.doorClosed[side] = false;
+  } else {
+    state.doorClosed[side] = true;
+    state.doorLockUntil[side] = state.elapsed + 10;
+  }
+}
+$('door-L-btn').addEventListener('click', function(){ toggleDoor('L'); });
+$('door-R-btn').addEventListener('click', function(){ toggleDoor('R'); });
+$('vent-L-btn').addEventListener('click', function(){ if(state) state.ventClosed.L = !state.ventClosed.L; });
+$('vent-R-btn').addEventListener('click', function(){ if(state) state.ventClosed.R = !state.ventClosed.R; });
+
+// -------------------------------------------------------------------------
+// CAMERA PANEL
+// -------------------------------------------------------------------------
+function buildCamGrid(){
+  camGrid.innerHTML = '';
+  for (var i=0;i<CAMS.length;i++){
+    (function(camId){
+      var c = findCharByCam(camId);
+      var btn = document.createElement('button');
+      btn.className = 'cam-btn';
+      btn.id = 'camgrid-' + camId;
+      btn.innerHTML = (c ? c.name.toUpperCase() : camId.toUpperCase()) + '<span class="dot"></span>';
+      btn.addEventListener('click', function(){ selectCam(camId); });
+      camGrid.appendChild(btn);
+    })(CAMS[i]);
+  }
+}
+function findCharByCam(camId){
+  for (var i=0;i<CHARACTERS.length;i++){ if (CHARACTERS[i].cam === camId) return CHARACTERS[i]; }
+  return null;
+}
+function selectCam(camId){
+  state.currentCam = camId;
+  var buttons = camGrid.getElementsByClassName('cam-btn');
+  for (var i=0;i<buttons.length;i++){ buttons[i].className = buttons[i].className.replace(' selected',''); }
+  var sel = $('camgrid-'+camId);
+  if (sel) sel.className += ' selected';
+
+  var c = findCharByCam(camId);
+  camLabel.textContent = 'CAM \u2014 ' + (c ? c.name.toUpperCase() : camId.toUpperCase());
+
+  if (camId === 'tank'){
+    camFigure.style.display = 'none';
+    camEmpty.style.display = 'block';
+    camEmpty.textContent = (state.tankPhase==='idle') ? 'ALL QUIET' : (state.tankPhase==='warning' ? 'ENGINE NOISE RISING' : 'SWEEPING');
+    camWindBtn.style.display = 'none';
+    return;
+  }
+  if (camId === 'puppet'){
+    camWindBtn.style.display = 'block';
+    camFigure.style.display = 'flex';
+    camFigure.style.background = c.color;
+    camFigure.textContent = c.letter;
+    camEmpty.style.display = 'none';
+    return;
+  }
+  camWindBtn.style.display = 'none';
+  if (!c){ camFigure.style.display='none'; camEmpty.style.display='block'; camEmpty.textContent='NO SIGNAL'; return; }
+
+  var cs = state.charStates[c.id];
+  var present = cs.level>0 && (cs.meter > 35 || cs.mode==='atoffice');
+  if (present){
+    camFigure.style.display = 'flex';
+    camFigure.style.background = c.color;
+    camFigure.textContent = c.letter;
+    camEmpty.style.display = 'none';
+  } else {
+    camFigure.style.display = 'none';
+    camEmpty.style.display = 'block';
+    camEmpty.textContent = 'NO MOVEMENT';
+  }
+}
+
+$('cam-toggle-btn').addEventListener('click', function(){
+  if (!state) return;
+  state.cameraOpen = true;
+  camPanel.style.display = 'flex';
+  $('cam-toggle-btn').className = 'on';
+  selectCam(state.currentCam || CAMS[0]);
+});
+$('cam-close').addEventListener('click', function(){
+  if (!state) return;
+  state.cameraOpen = false;
+  camPanel.style.display = 'none';
+  $('cam-toggle-btn').className = '';
+});
+$('wind-btn').addEventListener('click', function(){
+  if (!state) return;
+  state.puppetMeter = Math.min(100, state.puppetMeter + 9);
+});
+
+// refresh camera view each tick so it reflects live meter values
+setInterval(function(){
+  if (state && state.running && state.cameraOpen && state.currentCam){
+    selectCam(state.currentCam);
+  }
+}, 500);
+
+// -------------------------------------------------------------------------
+// WIN / LOSS
+// -------------------------------------------------------------------------
+function triggerLoss(reason){
+  if (!state || state.ended) return;
+  state.ended = true;
+  state.running = false;
+  clearInterval(gameInterval);
+  hud.style.display = 'none';
+  camPanel.style.display = 'none';
+
+  jumpscareScreen.style.display = 'flex';
+  var flash = $('jumpscare-flash');
+  var nameEl = $('jumpscare-name');
+  nameEl.textContent = reason;
+  flash.style.opacity = '1';
+  setTimeout(function(){ flash.style.opacity = '0'; }, 120);
+
+  setTimeout(function(){
+    jumpscareScreen.style.display = 'none';
+    var title = $('end-title');
+    title.textContent = 'NIGHT FAILED';
+    title.className = 'title-font lose';
+    $('end-msg').textContent = reason + ' You made it to ' + clockLabel.textContent + '.';
+    endScreen.style.display = 'flex';
+  }, 1600);
+}
+
+function triggerWin(){
+  if (!state || state.ended) return;
+  state.ended = true;
+  state.running = false;
+  clearInterval(gameInterval);
+  hud.style.display = 'none';
+  camPanel.style.display = 'none';
+
+  var total = 0;
+  for (var i=0;i<CHARACTERS.length;i++){ total += state.charStates[CHARACTERS[i].id].level; }
+
+  var title = $('end-title');
+  title.textContent = '6AM \u2014 YOU SURVIVED';
+  title.className = 'title-font win';
+  $('end-msg').textContent = 'Every threat from Deep Secret, Cookie Night Watch, and Hide From The Tank, all in one office \u2014 and you made it out. Difficulty cleared: ' + total + ' / 400.';
+  endScreen.style.display = 'flex';
+}
+
+// =========================================================================
+// BOOT
+// =========================================================================
+buildRoster();
+initScene();
+animate();
+</script>
+</body>
+</html>

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Sushi Roll Rush</title>
+<meta name="claude:search" content="Sushi Roll Rush is a 3-lane runner game on a sushi conveyor belt. You steer a sushi piece left and right to catch fish, shrimp, avocado and rice while dodging pufferfish, chilies and knives. Emoji graphics, speeds up over time, works with arrow keys or taps. Similar to Subway Surfers or an endless runner.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2b1408;touch-action:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;width:100%;height:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(function () {
+  var cv = document.getElementById('c');
+  var ctx = cv.getContext('2d');
+  var W = 0, H = 0, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  var GOOD = ['🐟', '🦐', '🥑', '🥒', '🍚', '🐙', '🥕'];
+  var BAD = ['🐡', '🌶️', '🔪'];
+  var state = 'title';
+  var lane = 1, laneX = 1, tilt = 0;
+  var items = [], floats = [];
+  var score = 0, lives = 3, combo = 0, shield = 0, caught = 0;
+  var elapsed = 0, spawnT = 0, beltOff = 0, shake = 0, invuln = 0;
+  var best = 0;
+  try { best = parseInt(localStorage.getItem('sushiRollRushBest') || '0', 10) || 0; } catch (e) { best = 0; }
+
+  var ac = null;
+  function beep(f, d, type, vol) {
+    try {
+      if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); }
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.value = f;
+      g.gain.value = vol || 0.08;
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + d);
+    } catch (e) {}
+  }
+
+  function reset() {
+    items = []; floats = [];
+    score = 0; lives = 3; combo = 0; shield = 0; caught = 0;
+    elapsed = 0; spawnT = 0.3; shake = 0; invuln = 0;
+    lane = 1; laneX = 1;
+  }
+
+  function geom() {
+    var g = {};
+    g.hy = H * 0.2;
+    g.hb = H * 0.93;
+    g.spread = Math.min(W * 0.27, H * 0.3);
+    g.base = Math.min(W * 0.2, H * 0.17);
+    return g;
+  }
+  function sy(g, s) { return g.hy + (g.hb - g.hy) * s; }
+  function sx(g, l, s) { return W / 2 + (l - 1) * g.spread * s; }
+
+  function rate() { return 0.9 + Math.min(1.5, elapsed * 0.013); }
+
+  function spawnRow() {
+    var lvl = Math.min(1, elapsed / 90);
+    var badP = 0.3 + 0.3 * lvl;
+    var bads = [], l;
+    if (Math.random() < badP) {
+      var n = (Math.random() < 0.3 + 0.3 * lvl) ? 2 : 1;
+      while (bads.length < n) {
+        l = Math.floor(Math.random() * 3);
+        if (bads.indexOf(l) < 0) bads.push(l);
+      }
+    }
+    for (l = 0; l < 3; l++) {
+      if (bads.indexOf(l) >= 0) {
+        items.push({ lane: l, s: 0.1, e: BAD[Math.floor(Math.random() * BAD.length)], bad: true, done: false });
+      } else if (Math.random() < 0.7) {
+        var e = GOOD[Math.floor(Math.random() * GOOD.length)];
+        var pw = false;
+        if (Math.random() < 0.04) { e = '🍶'; pw = true; }
+        items.push({ lane: l, s: 0.1, e: e, bad: false, pw: pw, done: false });
+      }
+    }
+  }
+
+  function addFloat(txt, x, y, col) {
+    floats.push({ t: txt, x: x, y: y, life: 0.9, col: col || '#fff' });
+  }
+
+  function hitBad(it, g) {
+    it.done = true;
+    combo = 0;
+    if (shield > 0) {
+      shield = 0;
+      beep(300, 0.2, 'triangle');
+      addFloat('Soy saves you! 🍶', W / 2, sy(g, 0.7), '#ffd36b');
+      return;
+    }
+    lives--;
+    shake = 0.35; invuln = 1;
+    beep(120, 0.35, 'sawtooth', 0.12);
+    addFloat('Ouch!', sx(g, it.lane, 0.85), sy(g, 0.75), '#ff6b6b');
+    if (lives <= 0) {
+      state = 'over';
+      if (score > best) {
+        best = score;
+        try { localStorage.setItem('sushiRollRushBest', String(best)); } catch (e) {}
+      }
+    }
+  }
+
+  function catchGood(it, g) {
+    it.done = true;
+    if (it.pw) {
+      shield = 6;
+      beep(880, 0.2, 'triangle');
+      addFloat('Soy shield! 🍶', W / 2, sy(g, 0.7), '#ffd36b');
+      return;
+    }
+    combo++;
+    caught++;
+    var mult = Math.min(5, 1 + Math.floor(combo / 5));
+    score += 10 * mult;
+    beep(520 + Math.min(combo, 20) * 25, 0.12, 'square', 0.05);
+    addFloat('+' + (10 * mult), sx(g, it.lane, 0.85), sy(g, 0.72), '#fff6a8');
+  }
+
+  function update(dt) {
+    var g = geom();
+    var k = rate();
+    laneX += (lane - laneX) * Math.min(1, dt * 14);
+    tilt = (lane - laneX) * 0.5;
+    if (state === 'play') {
+      elapsed += dt;
+      if (shield > 0) shield -= dt;
+      if (invuln > 0) invuln -= dt;
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        spawnRow();
+        spawnT = Math.max(0.4, 1.15 / Math.pow(k / 0.9, 0.85));
+      }
+    }
+    if (shake > 0) shake -= dt;
+    beltOff = (beltOff + dt * k * 0.45) % 1;
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      it.s *= Math.exp(k * dt);
+      if (state === 'play' && !it.done && it.s > 0.76 && it.s < 0.96 && it.lane === lane) {
+        if (it.bad) { if (invuln <= 0) hitBad(it, g); } else { catchGood(it, g); }
+      }
+      if (it.s > 1.25 || (it.done && it.s > 0.7)) items.splice(i, 1);
+    }
+    for (var j = floats.length - 1; j >= 0; j--) {
+      floats[j].life -= dt; floats[j].y -= dt * 50;
+      if (floats[j].life <= 0) floats.splice(j, 1);
+    }
+  }
+
+  function emoji(e, x, y, size, rot, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    if (alpha !== undefined) ctx.globalAlpha = alpha;
+    ctx.font = Math.round(size) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(e, 0, 0);
+    ctx.restore();
+  }
+
+  function drawItem(it, g) {
+    var s = it.s;
+    var x = sx(g, it.lane, s), y = sy(g, s);
+    var size = g.base * s * 1.15;
+    // plate
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(x, y + size * 0.42, size * 0.62, size * 0.2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = it.bad ? '#8b1c1c' : '#f8f4ea';
+    ctx.beginPath(); ctx.ellipse(x, y + size * 0.36, size * 0.6, size * 0.19, 0, 0, 7); ctx.fill();
+    if (it.pw) {
+      ctx.strokeStyle = 'rgba(255,230,120,0.9)'; ctx.lineWidth = 3 * s;
+      ctx.beginPath(); ctx.arc(x, y, size * 0.7, 0, 7); ctx.stroke();
+    }
+    emoji(it.e, x, y, size, 0, it.done ? 0.3 : 1);
+  }
+
+  function draw() {
+    var g = geom();
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
+    // background: restaurant wall
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#5a1d12'); bg.addColorStop(0.3, '#8a3b1c'); bg.addColorStop(1, '#3a1a0c');
+    ctx.fillStyle = bg; ctx.fillRect(-20, -20, W + 40, H + 40);
+    // wood floor sides
+    ctx.fillStyle = '#4a2a14';
+    ctx.fillRect(-20, g.hy, W + 40, H);
+    // belt
+    var half = 1.62;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - half * g.spread * 0.02, g.hy);
+    ctx.lineTo(W / 2 + half * g.spread * 0.02, g.hy);
+    ctx.lineTo(W / 2 + half * g.spread * 1.05, g.hb + 20);
+    ctx.lineTo(W / 2 - half * g.spread * 1.05, g.hb + 20);
+    ctx.closePath();
+    var bb = ctx.createLinearGradient(0, g.hy, 0, g.hb);
+    bb.addColorStop(0, '#2a2a30'); bb.addColorStop(1, '#4b4b55');
+    ctx.fillStyle = bb; ctx.fill();
+    // belt edges
+    ctx.strokeStyle = '#d8b26a'; ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - half * g.spread * 0.02, g.hy); ctx.lineTo(W / 2 - half * g.spread * 1.05, g.hb + 20);
+    ctx.moveTo(W / 2 + half * g.spread * 0.02, g.hy); ctx.lineTo(W / 2 + half * g.spread * 1.05, g.hb + 20);
+    ctx.stroke();
+    // moving lane dashes
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    var n = 9, d, u, s1, s2, b;
+    for (d = 0; d < n; d++) {
+      u = ((d / n) + beltOff / n) % 1;
+      s1 = 0.04 * Math.pow(25, u);
+      s2 = 0.04 * Math.pow(25, Math.min(1, u + 0.05));
+      ctx.lineWidth = Math.max(1, 5 * s1);
+      for (b = -0.5; b <= 0.5; b += 1) {
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + b * g.spread * s1, sy(g, s1));
+        ctx.lineTo(W / 2 + b * g.spread * s2, sy(g, s2));
+        ctx.stroke();
+      }
+    }
+    // lanterns on the sides
+    for (d = 0; d < 6; d++) {
+      u = ((d / 6) + beltOff / 6) % 1;
+      s1 = 0.05 * Math.pow(20, u);
+      var lsz = g.base * s1 * 1.1;
+      emoji('🏮', W / 2 - 2.05 * g.spread * s1, sy(g, s1) - lsz * 0.4, lsz);
+      emoji('🏮', W / 2 + 2.05 * g.spread * s1, sy(g, s1) - lsz * 0.4, lsz);
+    }
+    // sort items and draw far to near, player in between
+    items.sort(function (a, b2) { return a.s - b2.s; });
+    var ps = 0.85, drawnP = false, i;
+    for (i = 0; i < items.length; i++) {
+      if (!drawnP && items[i].s > ps) { drawPlayer(g, ps); drawnP = true; }
+      drawItem(items[i], g);
+    }
+    if (!drawnP) drawPlayer(g, ps);
+    // floating texts
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (i = 0; i < floats.length; i++) {
+      var f = floats[i];
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.5));
+      ctx.font = 'bold ' + Math.round(g.base * 0.32) + 'px sans-serif';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.strokeText(f.t, f.x, f.y);
+      ctx.fillStyle = f.col; ctx.fillText(f.t, f.x, f.y);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    drawHUD(g);
+    if (state === 'title') drawTitle(g);
+    if (state === 'over') drawOver(g);
+  }
+
+  function drawPlayer(g, ps) {
+    var x = W / 2 + (laneX - 1) * g.spread * ps;
+    var y = sy(g, ps);
+    var grow = 1 + Math.min(caught, 40) * 0.012;
+    var size = g.base * ps * 1.35 * grow;
+    var blink = invuln > 0 && Math.floor(invuln * 12) % 2 === 0;
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath(); ctx.ellipse(x, y + size * 0.42, size * 0.6, size * 0.17, 0, 0, 7); ctx.fill();
+    if (shield > 0) {
+      ctx.strokeStyle = 'rgba(255,225,110,' + (0.5 + 0.4 * Math.sin(elapsed * 10)) + ')';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(x, y, size * 0.72, 0, 7); ctx.stroke();
+    }
+    emoji('🍣', x, y, size, tilt, blink ? 0.35 : 1);
+  }
+
+  function drawHUD(g) {
+    ctx.textBaseline = 'middle';
+    var fs = Math.max(16, Math.min(W, H) * 0.045);
+    ctx.font = 'bold ' + fs + 'px sans-serif';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.textAlign = 'left';
+    var t = 'Score ' + score;
+    ctx.strokeText(t, 14, fs); ctx.fillStyle = '#fff'; ctx.fillText(t, 14, fs);
+    ctx.font = Math.round(fs * 0.75) + 'px sans-serif';
+    var t2 = 'Best ' + best;
+    ctx.strokeText(t2, 14, fs * 2.1); ctx.fillStyle = '#ffe9a8'; ctx.fillText(t2, 14, fs * 2.1);
+    ctx.textAlign = 'right';
+    var h = '';
+    for (var i = 0; i < 3; i++) h += (i < lives ? '❤️' : '🖤');
+    ctx.font = Math.round(fs * 1.1) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+    ctx.fillText(h, W - 14, fs);
+    if (state === 'play' && combo >= 3) {
+      var mult = Math.min(5, 1 + Math.floor(combo / 5));
+      ctx.textAlign = 'center';
+      ctx.font = 'bold ' + Math.round(fs * 0.9) + 'px sans-serif';
+      var ct = 'Combo ' + combo + '  x' + mult;
+      ctx.strokeText(ct, W / 2, fs * 1.1); ctx.fillStyle = '#ffd36b'; ctx.fillText(ct, W / 2, fs * 1.1);
+    }
+  }
+
+  function panel(g, lines, sizes, cols) {
+    ctx.fillStyle = 'rgba(20,8,2,0.72)';
+    ctx.fillRect(0, 0, W, H);
+    var y = H * 0.28;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (var i = 0; i < lines.length; i++) {
+      var sz = Math.round(Math.min(W, H) * sizes[i]);
+      ctx.font = (i === 0 ? 'bold ' : '') + sz + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.fillStyle = cols[i];
+      ctx.fillText(lines[i], W / 2, y);
+      y += sz * 1.55;
+    }
+  }
+
+  function drawTitle(g) {
+    panel(g,
+      ['🍣 Sushi Roll Rush', 'Ride the sushi belt!', 'Catch 🐟 🦐 🥑 🥒 🍚 for points', 'Dodge 🐡 🌶️ 🔪   Grab 🍶 for a shield', 'Arrow keys / A D, or tap left or right', 'Tap to start'],
+      [0.085, 0.05, 0.04, 0.04, 0.035, 0.06],
+      ['#ffe9a8', '#fff', '#fff', '#fff', '#cfc1a8', '#7be08a']);
+  }
+
+  function drawOver(g) {
+    panel(g,
+      ['Game Over', 'Score ' + score, (score >= best && score > 0) ? 'New best!' : 'Best ' + best, caught + ' pieces rolled', 'Tap to play again'],
+      [0.09, 0.07, 0.05, 0.04, 0.06],
+      ['#ff8a7a', '#fff', '#ffd36b', '#fff', '#7be08a']);
+  }
+
+  // input
+  function move(d) {
+    if (state !== 'play') return;
+    lane = Math.max(0, Math.min(2, lane + d));
+    beep(300, 0.04, 'triangle', 0.03);
+  }
+  function start() {
+    if (state === 'play') return;
+    reset(); state = 'play';
+    beep(660, 0.15, 'triangle');
+  }
+  window.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { move(-1); e.preventDefault(); }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { move(1); e.preventDefault(); }
+    else if (k === 'Enter' || k === ' ') { start(); e.preventDefault(); }
+  });
+  cv.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (state !== 'play') { start(); return; }
+    if (e.clientX < W / 2) move(-1); else move(1);
+  });
+
+  var last = 0;
+  function frame(t) {
+    var dt = Math.min(0.05, (t - last) / 1000 || 0.016);
+    last = t;
+    update(dt);
+    draw();
+    window.requestAnimationFrame(frame);
+  }
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

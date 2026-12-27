@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Sushi Station Horror 3D</title>
+<meta name="claude:search" content="A first-person 3D horror game set in a dark sushi supply hall. Walk through three stations (rice, radish crates, fish walkway), pick the right ingredient from the decoys, and deliver the order. A monster riding a giant radish wakes only when you take the radish, then bursts out of shaking crates in that section, and a giant octopus kills you if you touch the water. Phone joystick controls or keyboard. Emoji-style monsters.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050308;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff;touch-action:none;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#look{position:fixed;top:0;right:0;width:62%;height:100%}
+#joy{position:fixed;left:18px;bottom:22px;width:130px;height:130px;border-radius:50%;background:#ffffff18;border:2px solid #ffffff40}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#ffffff66}
+#spr{position:fixed;right:20px;bottom:30px;width:86px;height:86px;border-radius:50%;border:3px solid #ffffff60;background:#ffffff20;color:#fff;font:800 16px system-ui}
+#hud{position:fixed;top:0;left:0;right:0;padding:10px 12px;font-size:20px;font-weight:800;text-align:center;text-shadow:0 2px 5px #000;pointer-events:none}
+#stage{font-size:14px;opacity:.85;margin-top:2px}
+#stam{position:fixed;left:50%;bottom:12px;width:120px;height:8px;margin-left:-60px;background:#ffffff25;border-radius:9px;overflow:hidden;pointer-events:none}
+#stamf{height:100%;width:100%;background:#7fd16a}
+#msg{position:fixed;top:30%;left:0;right:0;text-align:center;font-size:24px;font-weight:900;text-shadow:0 3px 8px #000;pointer-events:none;opacity:0;transition:opacity .3s}
+.rad{display:inline-block;filter:saturate(0) brightness(1.7)}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;overflow-y:auto;gap:12px;background:#050308ee;text-align:center;padding:22px}
+.ov h1{margin:0;font-size:32px}
+.ov p{margin:0;max-width:380px;font-size:16px;line-height:1.45}
+.ov button{font:inherit;font-size:22px;font-weight:800;padding:12px 34px;border-radius:999px;border:0;background:#e8443a;color:#fff;cursor:pointer}
+.ov>:first-child{margin-top:auto}.ov>:last-child{margin-bottom:auto;flex:none}
+.big{font-size:110px;line-height:1}
+@media (max-height:520px){.big{font-size:56px}.ov h1{font-size:24px}.ov p{font-size:14px;max-width:560px}.ov{gap:8px;padding:12px}}
+.hide{display:none}
+</style>
+<canvas id="c"></canvas>
+<div id="look"></div>
+<div id="joy"><div id="knob"></div></div>
+<button id="spr">RUN</button>
+<div id="hud"><div id="order"></div><div id="stage"></div></div>
+<div id="stam"><div id="stamf"></div></div>
+<div id="msg"></div>
+<div class="ov" id="start">
+<div class="big">🐙</div>
+<h1>Sushi Station Horror 3D</h1>
+<p>Collect the <b>right</b> ingredient at each station, then bring the order to the 🚪 hatch at the far end. Wrong items are cursed.</p>
+<p>🤢 The <b>fish janitor</b> is sick and stumbling along the fish station planks. Don't touch him, and don't slip on what he leaves behind.</p>
+<p>👹 The radish rider sleeps in the crates of the radish station. <b>The moment you pick up the radish, he wakes up.</b> When a crate shakes, run. At the fish station, stay on the planks: <b>touching the water means the octopus gets you.</b></p>
+<p>Left stick moves, drag on the right to look, hold RUN to sprint. Keyboard: WASD, arrows, Shift.</p>
+<button id="play">Enter</button>
+</div>
+<div class="ov hide" id="dead"><div class="big" id="dem">👹</div><h1 id="dtxt">You died</h1><button id="again">Try again</button></div>
+<div class="ov hide" id="win"><div class="big">🍣</div><h1>Order delivered!</h1><p>You survived the station. The fish are happy.</p><button id="again2">Play again</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var EF = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  var canvas = $('c');
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x050308);
+  scene.fog = new THREE.FogExp2(0x050308, 0.06);
+  var camera = new THREE.PerspectiveCamera(72, 1, 0.1, 150);
+  camera.rotation.order = 'YXZ';
+  scene.add(camera);
+  scene.add(new THREE.AmbientLight(0x6a5a78, 0.9));
+  var torch = new THREE.PointLight(0xffe9c4, 1.4, 20);
+  torch.position.set(0, 0, 0.3); camera.add(torch);
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize); resize();
+
+  var texCache = {};
+  function tex(e) {
+    if (texCache[e]) return texCache[e];
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var x = c.getContext('2d'); x.font = '100px ' + EF; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 64, 70);
+    var t = new THREE.CanvasTexture(c); texCache[e] = t; return t;
+  }
+  function sprite(e, size) {
+    var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(e), transparent: true }));
+    s.scale.set(size, size, 1); return s;
+  }
+  function box(x, y, z, w, h, d, col) {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: col }));
+    m.position.set(x, y, z); scene.add(m); return m;
+  }
+  var rnd = function (a, b) { return a + Math.random() * (b - a); };
+
+  /* ---------- world ---------- */
+  var HW = 6, ZS = 3, ZE = -96;
+  var RICE = [-8, -28], RAD = [-30, -54], FISH = [-58, -88];
+  var colliders = [], hideCrates = [], items = [], tentacles = [];
+  function plane(z0, z1, col) {
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, z0 - z1), new THREE.MeshLambertMaterial({ color: col }));
+    m.rotation.x = -Math.PI / 2; m.position.set(0, 0, (z0 + z1) / 2); scene.add(m);
+  }
+  plane(ZS, -8, 0x2b2530); plane(-8, -30, 0x7a6c4a); plane(-30, -58, 0x4a3524); plane(-88, -97, 0x2b2530);
+  box(0, 5, (ZS + ZE) / 2, HW * 2 + 2, 0.5, ZS - ZE + 4, 0x16121c);
+  box(-HW - 0.5, 2.5, (ZS + ZE) / 2, 1, 5, ZS - ZE + 4, 0x2a2232);
+  box(HW + 0.5, 2.5, (ZS + ZE) / 2, 1, 5, ZS - ZE + 4, 0x2a2232);
+  box(0, 2.5, ZS + 0.5, HW * 2, 5, 1, 0x2a2232);
+  box(0, 2.5, ZE - 0.5, HW * 2, 5, 1, 0x2a2232);
+  /* fish station: planks over water */
+  box(0, -0.15, (FISH[0] + FISH[1]) / 2, 3, 0.3, FISH[0] - FISH[1], 0x6b4a2a);
+  var water = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, FISH[0] - FISH[1]), new THREE.MeshBasicMaterial({ color: 0x0b4a7a, transparent: true, opacity: 0.86 }));
+  water.rotation.x = -Math.PI / 2; water.position.set(0, -0.5, (FISH[0] + FISH[1]) / 2); scene.add(water);
+  var pit = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2, FISH[0] - FISH[1]), new THREE.MeshBasicMaterial({ color: 0x02080f }));
+  pit.rotation.x = -Math.PI / 2; pit.position.set(0, -4, (FISH[0] + FISH[1]) / 2); scene.add(pit);
+
+  function crate(x, z, h, col, hide) {
+    var m = box(x, h / 2, z, h, h, h, col);
+    colliders.push({ x: x, z: z, h: h / 2 });
+    if (hide) hideCrates.push({ x: x, z: z, m: m, y: h / 2 });
+  }
+  var i;
+  for (i = 0; i < 4; i++) crate(i % 2 ? 4.5 : -4.5, -1 - i * 1.5, 1.5, 0x7a5530, false);
+  for (i = 0; i < 6; i++) crate(i % 2 ? 4.6 : -4.6, -10 - i * 3.4, 1.4, 0xcfc3a0, false);
+  for (i = 0; i < 14; i++) crate(rnd(-4.8, 4.8), -32 - i * 1.6, 1.6, 0x7a5530, true);
+  for (i = 0; i < 3; i++) crate(i % 2 ? 4.5 : -4.5, -90 - i * 1.8, 1.5, 0x7a5530, false);
+  /* pedestals */
+  function pedestal(x, z) { box(x, 0.4, z, 0.8, 0.8, 0.8, 0x3a3340); colliders.push({ x: x, z: z, h: 0.4 }); }
+
+  /* signs */
+  function sign(txt, z) {
+    var c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    var x = c.getContext('2d'); x.fillStyle = '#1a0f12'; x.fillRect(0, 0, 512, 128);
+    x.strokeStyle = '#c33'; x.lineWidth = 6; x.strokeRect(4, 4, 504, 120);
+    x.font = 'bold 54px ' + EF; x.fillStyle = '#ffd9a0'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 256, 68);
+    var m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }));
+    m.position.set(0, 3.6, z); scene.add(m);
+  }
+  sign('🍚 RICE STATION', -9); sign('🥕 RADISH STATION', -31); sign('🐟 FISH STATION', -59); sign('🚪 DELIVERY', -94);
+
+  /* ingredients */
+  var ORDER = [
+    { id: 'rice', good: '🍚', bad: ['🧪', '👁️', '🦴'], z: -18, name: 'Rice' },
+    { id: 'rad', good: '🥕', bad: ['🥕', '🧅', '🍆'], z: -43, name: 'Radish' },
+    { id: 'fish', good: '🐟', bad: ['💀', '🪼', '🦴'], z: -73, name: 'Fish' }
+  ];
+  var have = { rice: false, rad: false, fish: false };
+  function buildItems() {
+    var k, j;
+    for (k = 0; k < items.length; k++) scene.remove(items[k].s);
+    items = [];
+    for (k = 0; k < ORDER.length; k++) {
+      var st = ORDER[k], slots = [];
+      if (st.id === 'fish') slots = [[-1.5, -64], [1.5, -68], [-1.5, -74], [1.5, -80]];
+      else if (st.id === 'rice') slots = [[-4, st.z], [-1.4, st.z], [1.4, st.z], [4, st.z]];
+      else slots = [[-4, st.z], [-1.4, st.z - 3], [1.4, st.z + 3], [4, st.z - 1]];
+      var gi = Math.floor(Math.random() * 4), b = 0;
+      for (j = 0; j < 4; j++) {
+        var isGood = j === gi, e = isGood ? st.good : st.bad[b++ % 3];
+        if (st.id !== 'fish') pedestal(slots[j][0], slots[j][1]);
+        var s = sprite(e, 1.1);
+        if (st.id === 'rad' && isGood) s.material.color.setHex(0xfff0f4);
+        s.position.set(slots[j][0], st.id === 'fish' ? 1.2 : 1.3, slots[j][1]);
+        scene.add(s);
+        items.push({ s: s, st: st.id, good: isGood, e: e, y: s.position.y, got: false });
+      }
+    }
+  }
+  /* pedestals only once */
+  var builtPed = false;
+  var origPed = pedestal; pedestal = function (x, z) { if (!builtPed) origPed(x, z); };
+  buildItems(); builtPed = true;
+
+  /* hatch */
+  var hatch = sprite('🚪', 3.4); hatch.position.set(0, 1.7, ZE + 1.2); scene.add(hatch);
+
+  /* ---------- monsters ---------- */
+  var mon = new THREE.Group();
+  var radish = sprite('🥕', 3.4); radish.material.color.setHex(0xfff0f4); radish.position.y = 1.0;
+  var rider = sprite('👹', 2.4); rider.position.y = 2.5;
+  mon.add(radish); mon.add(rider); mon.visible = false; scene.add(mon);
+  var oct = sprite('🐙', 12); oct.position.set(-4, 2.6, -70); scene.add(oct);
+  var k2;
+  for (k2 = 0; k2 < 6; k2++) { var t = sprite('🐙', 2.2); t.position.set(0, -2, -60); scene.add(t); tentacles.push({ s: t, ph: rnd(0, 6), side: 1, z: -60 }); }
+
+  var jg = new THREE.Group();
+  var jf = sprite('🐟', 2.8); jf.material.color.setHex(0x88dd66); jf.position.y = 1.3;
+  var jb = sprite('🧹', 2.0); jb.position.set(-1.3, 1.0, 0.1);
+  var jh = sprite('🤢', 1.4); jh.position.set(0.2, 2.8, 0);
+  jg.add(jf); jg.add(jb); jg.add(jh); jg.position.set(0, 0, -84); scene.add(jg);
+  var J = { z: -84, dir: 1, sp: 1.7, rt: 4, pause: 0, puddles: [] };
+
+  /* ---------- state ---------- */
+  var S = { run: false, yaw: 0, pitch: 0, x: 0, z: 1.5, stam: 1, t: 0, seen: {} };
+  var M = { state: 'hidden', timer: 1.5, crate: null, chase: 0, active: false };
+  var keys = {}, joy = { x: 0, y: 0 }, sprintHeld = false;
+
+  function say(t, ms) {
+    var m = $('msg'); m.textContent = t; m.style.opacity = 1; clearTimeout(say.t);
+    say.t = setTimeout(function () { m.style.opacity = 0; }, ms || 1800);
+  }
+  function hudOrder() {
+    function c(done, e, rad) { return '<span style="opacity:' + (done ? 1 : 0.55) + '">' + (rad ? '<span class="rad">' + e + '</span>' : e) + (done ? '✅' : '❔') + '</span>'; }
+    $('order').innerHTML = 'Order: ' + c(have.rice, '🍚') + ' &nbsp; ' + c(have.rad, '🥕', true) + ' &nbsp; ' + c(have.fish, '🐟');
+  }
+  function stageName() {
+    var z = S.z;
+    if (z > -8) return 'Entrance. Head into the dark.';
+    if (z > -30) return 'Stage 1: Rice station' + (have.rice ? ' ✓' : '');
+    if (z > -58) return 'Stage 2: Radish station' + (have.rad ? ' ✓' : '') + ' (the rider wakes when you take the radish)';
+    if (z > -90) return 'Stage 3: Fish station' + (have.fish ? ' ✓' : '') + ' (sick janitor on the planks!)';
+    return 'Delivery hatch';
+  }
+
+  /* ---------- audio ---------- */
+  var AC = null;
+  function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } return AC; }
+  function beep(f, d, type, v, slide) {
+    var a = audio(); if (!a) return;
+    try {
+      var o = a.createOscillator(), g = a.createGain();
+      o.type = type || 'sine'; o.frequency.value = f; if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * slide), a.currentTime + d);
+      g.gain.value = v || 0.1; g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d);
+      o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + d);
+    } catch (e) {}
+  }
+
+  /* ---------- game flow ---------- */
+  function reset() {
+    S.x = 0; S.z = 1.5; S.yaw = 0; S.pitch = 0; S.stam = 1; S.t = 0; S.seen = {};
+    have.rice = have.rad = have.fish = false;
+    buildItems();
+    M.state = 'hidden'; M.timer = 1.5; M.crate = null; mon.visible = false; M.active = false; clearPuddles(); J.z = -84; J.dir = 1; J.rt = 4; J.pause = 0;
+    hudOrder();
+  }
+  function begin() {
+    reset(); S.run = true;
+    $('start').className = 'ov hide'; $('dead').className = 'ov hide'; $('win').className = 'ov hide';
+    audio(); say('Find the right ingredients...', 2500);
+  }
+  function clearPuddles() { for (var q = 0; q < J.puddles.length; q++) scene.remove(J.puddles[q].m); J.puddles = []; }
+  function die(kind) {
+    if (!S.run) return; S.run = false;
+    beep(90, 0.9, 'sawtooth', 0.25, 0.3); beep(900, 0.4, 'square', 0.15, 0.2);
+    $('dem').textContent = kind === 'oct' ? '🐙' : (kind === 'sick' ? '🤢' : '👹');
+    $('dtxt').textContent = kind === 'oct' ? 'The octopus pulled you under.' : (kind === 'sick' ? 'The sick janitor coughed on you.' : 'The radish rider got you.');
+    setTimeout(function () { $('dead').className = 'ov'; }, 350);
+  }
+  function win() { if (!S.run) return; S.run = false; beep(520, 0.2, 'triangle', 0.15); beep(780, 0.4, 'triangle', 0.15); $('win').className = 'ov'; }
+  $('play').addEventListener('click', begin);
+  $('again').addEventListener('click', begin);
+  $('again2').addEventListener('click', begin);
+
+  /* ---------- input ---------- */
+  window.addEventListener('keydown', function (e) { keys[e.key.toLowerCase()] = true; });
+  window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+  var lookP = null;
+  $('look').addEventListener('pointerdown', function (e) { lookP = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { $('look').setPointerCapture(e.pointerId); } catch (x) {} });
+  $('look').addEventListener('pointermove', function (e) {
+    if (!lookP || lookP.id !== e.pointerId) return;
+    S.yaw -= (e.clientX - lookP.x) * 0.006; S.pitch = Math.max(-0.9, Math.min(0.9, S.pitch - (e.clientY - lookP.y) * 0.005));
+    lookP.x = e.clientX; lookP.y = e.clientY;
+  });
+  function lookEnd(e) { if (lookP && lookP.id === e.pointerId) lookP = null; }
+  $('look').addEventListener('pointerup', lookEnd); $('look').addEventListener('pointercancel', lookEnd);
+  var joyP = null;
+  function joyMove(e) {
+    var r = $('joy').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var dx = (e.clientX - cx) / 55, dy = (e.clientY - cy) / 55, l = Math.sqrt(dx * dx + dy * dy);
+    if (l > 1) { dx /= l; dy /= l; }
+    joy.x = dx; joy.y = dy;
+    $('knob').style.left = (40 + dx * 40) + 'px'; $('knob').style.top = (40 + dy * 40) + 'px';
+  }
+  $('joy').addEventListener('pointerdown', function (e) { joyP = e.pointerId; try { $('joy').setPointerCapture(e.pointerId); } catch (x) {} joyMove(e); });
+  $('joy').addEventListener('pointermove', function (e) { if (joyP === e.pointerId) joyMove(e); });
+  function joyEnd(e) { if (joyP === e.pointerId) { joyP = null; joy.x = joy.y = 0; $('knob').style.left = '40px'; $('knob').style.top = '40px'; } }
+  $('joy').addEventListener('pointerup', joyEnd); $('joy').addEventListener('pointercancel', joyEnd);
+  $('spr').addEventListener('pointerdown', function () { sprintHeld = true; });
+  $('spr').addEventListener('pointerup', function () { sprintHeld = false; });
+  $('spr').addEventListener('pointerleave', function () { sprintHeld = false; });
+  $('spr').addEventListener('pointercancel', function () { sprintHeld = false; });
+
+  /* ---------- update ---------- */
+  function nearestCrate(x, z, minD, maxD) {
+    var best = null, bd = 1e9, k;
+    for (k = 0; k < hideCrates.length; k++) {
+      var c = hideCrates[k], d = Math.sqrt((c.x - x) * (c.x - x) + (c.z - z) * (c.z - z));
+      if (d >= minD && d <= maxD && d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+  function update(dt) {
+    var k;
+    S.t += dt;
+    camera.rotation.y = S.yaw; camera.rotation.x = S.pitch;
+    water.position.y = -0.5 + Math.sin(S.t * 1.5) * 0.04;
+    torch.intensity = 1.3 + Math.sin(S.t * 13) * 0.05 + (Math.random() < 0.01 ? -0.7 : 0);
+    for (k = 0; k < items.length; k++) { var it = items[k]; if (!it.got) it.s.position.y = it.y + Math.sin(S.t * 2 + k) * 0.12; }
+    oct.position.y = 2.4 + Math.sin(S.t * 0.9) * 0.5;
+    var tz = Math.max(FISH[1] + 4, Math.min(FISH[0] - 4, S.z));
+    oct.position.z += (tz - oct.position.z) * dt * 0.6;
+    oct.position.x = (S.x > 0 ? -4.3 : 4.3) * (S.z < FISH[0] + 6 && S.z > FISH[1] - 6 ? 1 : 1);
+    for (k = 0; k < tentacles.length; k++) {
+      var tn = tentacles[k], cyc = Math.sin(S.t * 0.7 + tn.ph);
+      if (cyc < -0.9) { tn.z = Math.max(FISH[1] + 2, Math.min(FISH[0] - 2, S.z + rnd(-10, 6))); tn.side = Math.random() < 0.5 ? -1 : 1; }
+      tn.s.position.set(tn.side * 2.6, -1.8 + Math.max(0, cyc) * 2.8, tn.z);
+    }
+    if (!S.run) return;
+
+    /* movement */
+    var mx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joy.x;
+    var mz = (keys.s ? 1 : 0) - (keys.w ? 1 : 0) + joy.y;
+    if (keys.arrowleft) S.yaw += 1.9 * dt; if (keys.arrowright) S.yaw -= 1.9 * dt;
+    var ml = Math.sqrt(mx * mx + mz * mz); if (ml > 1) { mx /= ml; mz /= ml; ml = 1; }
+    var wantRun = (sprintHeld || keys.shift) && ml > 0.1 && S.stam > 0.02;
+    S.stam = Math.max(0, Math.min(1, S.stam + (wantRun ? -0.28 : 0.15) * dt));
+    var sp = wantRun ? 7 : 4.2;
+    var fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
+    S.x += (rx * mx + fx * -mz) * sp * dt; S.z += (rz * mx + fz * -mz) * sp * dt;
+    S.x = Math.max(-HW + 0.4, Math.min(HW - 0.4, S.x)); S.z = Math.max(ZE + 0.6, Math.min(ZS - 0.4, S.z));
+    for (k = 0; k < colliders.length; k++) {
+      var c = colliders[k], r = c.h + 0.4, ddx = S.x - c.x, ddz = S.z - c.z;
+      if (Math.abs(ddx) < r && Math.abs(ddz) < r) {
+        if (r - Math.abs(ddx) < r - Math.abs(ddz)) S.x = c.x + (ddx < 0 ? -r : r); else S.z = c.z + (ddz < 0 ? -r : r);
+      }
+    }
+    camera.position.set(S.x, 1.6 + (wantRun ? Math.sin(S.t * 14) * 0.04 : Math.sin(S.t * 8) * (ml > 0.1 ? 0.025 : 0)), S.z);
+    $('stamf').style.width = (S.stam * 100) + '%'; $('stamf').style.background = S.stam < 0.25 ? '#e8443a' : '#7fd16a';
+    $('stage').textContent = stageName();
+
+    /* stage intro */
+    if (S.z < -8 && !S.seen.a) { S.seen.a = 1; say('Stage 1: find the 🍚 rice', 2200); }
+    if (S.z < -30 && !S.seen.b) { S.seen.b = 1; say('Stage 2: find the white radish. Something sleeps in the crates...', 2800); }
+    if (S.z < -58 && !S.seen.c) { S.seen.c = 1; say('Stage 3: stay on the planks, and avoid the sick janitor!', 2800); }
+
+    /* water */
+    if (S.z < FISH[0] && S.z > FISH[1] && Math.abs(S.x) > 1.5) {
+      oct.position.x = S.x * 0.6; oct.position.z = S.z; die('oct'); return;
+    }
+    if (S.z < FISH[0] + 4 && S.z > FISH[1] && Math.abs(S.x) > 1.0 && !S.seen.w) { S.seen.w = 1; beep(70, 0.6, 'sine', 0.2); say('The water ripples...', 1500); }
+
+    /* sick fish janitor */
+    if (J.pause > 0) J.pause -= dt;
+    else { J.z += J.dir * J.sp * dt; if (J.z < -86) { J.z = -86; J.dir = 1; } if (J.z > -60) { J.z = -60; J.dir = -1; } }
+    var jx = Math.sin(S.t * 1.3) * 0.9;
+    jg.position.set(jx, Math.abs(Math.sin(S.t * 5)) * 0.08, J.z);
+    jf.scale.x = (J.dir > 0 ? -1 : 1) * Math.abs(jf.scale.x);
+    jh.position.y = 2.8 + Math.sin(S.t * 6) * 0.1;
+    J.rt -= dt;
+    if (J.rt <= 0 && J.pause <= 0) {
+      J.rt = rnd(4, 6); J.pause = 1.3; beep(110, 0.5, 'sawtooth', 0.12, 0.5);
+      var pm = new THREE.Mesh(new THREE.CircleGeometry(0.8, 16), new THREE.MeshBasicMaterial({ color: 0x77cc33, transparent: true, opacity: 0.85 }));
+      pm.rotation.x = -Math.PI / 2; var pxx = rnd(-0.9, 0.9), pzz = J.z - J.dir * 1.6;
+      pm.position.set(pxx, 0.03, pzz); scene.add(pm);
+      J.puddles.push({ m: pm, x: pxx, z: pzz, life: 14, hit: false });
+    }
+    for (k = J.puddles.length - 1; k >= 0; k--) {
+      var pd = J.puddles[k]; pd.life -= dt; pd.m.material.opacity = Math.min(0.85, pd.life / 3);
+      if (pd.life <= 0) { scene.remove(pd.m); J.puddles.splice(k, 1); continue; }
+      if (!pd.hit && Math.abs(S.x - pd.x) < 0.8 && Math.abs(S.z - pd.z) < 0.8 && S.z < -56) {
+        pd.hit = true; S.x += (S.x >= pd.x ? 1 : -1) * 1.0; say('🤢 You slipped on sick!', 1200); beep(200, 0.3, 'triangle', 0.12, 2);
+      }
+    }
+    var jdx = S.x - jx, jdz = S.z - J.z;
+    if (jdx * jdx + jdz * jdz < 1.2 * 1.2) { die('sick'); return; }
+
+    /* pickups */
+    for (k = 0; k < items.length; k++) {
+      var p = items[k]; if (p.got) continue;
+      var dx = p.s.position.x - S.x, dz = p.s.position.z - S.z, rad = p.st === 'fish' ? 1.15 : 1.4;
+      if (dx * dx + dz * dz < rad * rad) {
+        p.got = true; scene.remove(p.s);
+        if (p.good) {
+          have[p.st] = true; beep(660, 0.2, 'triangle', 0.15); hudOrder();
+          if (p.st === 'rad') { M.active = true; M.state = 'hidden'; M.timer = 1.8; M.crate = null; say('🥕 You took the radish... the crates are rattling!', 2400); }
+          else say('Got it ✅', 1000);
+        }
+        else { beep(120, 0.5, 'sawtooth', 0.2); say('Wrong one! ' + p.e + ' Cursed, put it back...', 1600); }
+      }
+    }
+    /* delivery */
+    if (S.z < ZE + 3.2) {
+      if (have.rice && have.rad && have.fish) { win(); return; }
+      if (!S.seen.d || S.t - S.seen.d > 3) { S.seen.d = S.t; say('Missing: ' + (have.rice ? '' : '🍚 ') + (have.rad ? '' : '🥕 ') + (have.fish ? '' : '🐟'), 2000); }
+    }
+
+    /* monster */
+    var tight = 1 - (have.rice ? 0.15 : 0) - (have.rad ? 0.15 : 0) - (have.fish ? 0.15 : 0);
+    var inRad = S.z < -29 && S.z > -57;
+    if (!M.active) { /* sleeping until the radish is taken */ }
+    else if (M.state === 'hidden') {
+      if (inRad) M.timer -= dt;
+      if (!M.crate && M.timer < 2.2) {
+        M.crate = nearestCrate(S.x, S.z, 7, 30) || nearestCrate(S.x, S.z, 3, 60);
+        if (M.crate) beep(180, 0.15, 'square', 0.06);
+      }
+      if (M.crate) {
+        M.crate.m.position.x = M.crate.x + Math.sin(S.t * 55) * 0.05;
+        M.crate.m.position.y = M.crate.y + Math.abs(Math.sin(S.t * 30)) * 0.04;
+      }
+      if (M.timer <= 0 && M.crate) {
+        M.crate.m.position.set(M.crate.x, M.crate.y, M.crate.z);
+        mon.position.set(M.crate.x, 0, M.crate.z); mon.visible = true; M.state = 'chase'; M.chase = 5.2;
+        beep(300, 0.6, 'sawtooth', 0.2, 2.5); say('👹 It burst out!', 1200);
+      } else if (M.timer <= 0) M.timer = 2;
+    } else if (M.state === 'chase') {
+      M.chase -= dt;
+      var mdx = S.x - mon.position.x, mdz = S.z - mon.position.z, md = Math.sqrt(mdx * mdx + mdz * mdz) || 1;
+      var ms = 5.0 + (1 - tight) * 3;
+      mon.position.x += mdx / md * ms * dt; mon.position.z += mdz / md * ms * dt;
+      mon.position.y = Math.abs(Math.sin(S.t * 12)) * 0.25;
+      if (md < 1.2) { die('mon'); return; }
+      if (M.chase <= 0 || !inRad) { M.state = 'dive'; M.crate = nearestCrate(mon.position.x, mon.position.z, 0, 80); }
+    } else if (M.state === 'dive') {
+      var cc = M.crate, ddx2 = cc.x - mon.position.x, ddz2 = cc.z - mon.position.z, dd2 = Math.sqrt(ddx2 * ddx2 + ddz2 * ddz2) || 1;
+      mon.position.x += ddx2 / dd2 * 8 * dt; mon.position.z += ddz2 / dd2 * 8 * dt;
+      if (dd2 < 0.7) { mon.visible = false; M.state = 'hidden'; M.crate = null; M.timer = rnd(5, 8) * tight + 2; }
+    }
+    if (M.active && M.state !== 'hidden') { var dm = Math.sqrt(Math.pow(S.x - mon.position.x, 2) + Math.pow(S.z - mon.position.z, 2)); if (dm < 6) { /* heartbeat */ if (Math.floor(S.t * 4) !== Math.floor((S.t - dt) * 4)) beep(60, 0.15, 'sine', 0.2); } }
+  }
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
+    update(dt); renderer.render(scene, camera); requestAnimationFrame(frame);
+  }
+  camera.position.set(0, 1.6, 1.5);
+  hudOrder(); $('stage').textContent = 'Entrance';
+  requestAnimationFrame(frame);
+
+  window.__g = {
+    S: S, M: M, begin: begin,
+    tp: function (x, z) { S.x = x; S.z = z; },
+    state: function () { return { run: S.run, x: S.x, z: S.z, have: have, mon: M.state, crates: hideCrates.length }; },
+    grabGood: function () { var o = []; for (var k = 0; k < items.length; k++) if (items[k].good) o.push([items[k].s.position.x, items[k].s.position.z]); return o; },
+    pop: function () { M.timer = 0; }
+  };
+})();
+</script>
+</body>
+</html>

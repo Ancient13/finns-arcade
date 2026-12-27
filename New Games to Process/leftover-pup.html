@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Leftover Pup</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#10213f;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+</style></head><body><canvas id="c" aria-label="Leftover Pup game"></canvas>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+const GOOD=['🍗','🥕','🥩','🥓','🧀'],BAD=['🍫','🧅','🍇','🧦'];
+let W,H,dog,items,parts,score,lives,state='start',timer,t,best=0,keys={},overAt=0;
+try{best=+localStorage.getItem('pupBest')||0}catch(e){}
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);if(dog)dog.x=Math.min(dog.x,W-30)}
+addEventListener('resize',size);size();
+const snow=Array.from({length:50},()=>({x:Math.random(),y:Math.random(),r:1+Math.random()*2,v:.02+Math.random()*.05}));
+function reset(){dog={x:W/2,face:'🐶',ft:0};items=[];parts=[];score=0;lives=3;timer=0;t=0;state='play'}
+function move(px){if(state==='play')dog.x=Math.max(30,Math.min(W-30,px))}
+cv.addEventListener('pointerdown',e=>{if(state!=='play'){if(performance.now()-overAt>600)reset()}move(e.clientX)});
+cv.addEventListener('pointermove',e=>move(e.clientX));
+addEventListener('keydown',e=>{keys[e.key]=1;if((e.key===' '||e.key==='Enter')&&state!=='play')reset()});
+addEventListener('keyup',e=>keys[e.key]=0);
+function emo(c,px,py,s){x.font=s+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(c,px,py)}
+function text(s,py,size,col){x.font='bold '+size+'px system-ui';x.textAlign='center';x.textBaseline='middle';x.fillStyle=col||'#fff';x.fillText(s,W/2,py,W-24)}
+function pop(s,px,py,col){parts.push({s,x:px,y:py,a:1,col})}
+function update(dt){
+ t+=dt;timer-=dt;
+ if(keys.ArrowLeft)move(dog.x-500*dt);if(keys.ArrowRight)move(dog.x+500*dt);
+ if(timer<=0){
+  const r=Math.random(),badP=Math.min(.42,.22+t/300);
+  const kind=r<.05?'star':r<.05+badP?'bad':'good';
+  const list=kind==='good'?GOOD:BAD;
+  items.push({kind,e:kind==='star'?'🌟':list[Math.random()*list.length|0],x:30+Math.random()*(W-60),y:-30,v:H*(.28+Math.min(.4,t/180))*(.85+Math.random()*.3)});
+  timer=Math.max(.35,.9-t/120);
+ }
+ const dy=H-80;
+ for(const i of items){
+  i.y+=i.v*dt;
+  if(!i.done&&Math.abs(i.y-dy)<36&&Math.abs(i.x-dog.x)<44){
+   i.done=1;
+   if(i.kind==='bad'){lives--;dog.face='🤢';dog.ft=.8;pop('Yuck!',i.x,dy-40,'#ff8a80')}
+   else{const p=i.kind==='star'?5:1;score+=p;dog.face='😋';dog.ft=.3;pop('+'+p,i.x,dy-40,'#ffe082')}
+  }
+ }
+ items=items.filter(i=>!i.done&&i.y<H+40);
+ dog.ft-=dt;if(dog.ft<=0)dog.face='🐶';
+ if(lives<=0){state='over';overAt=performance.now();if(score>best){best=score;try{localStorage.setItem('pupBest',best)}catch(e){}}}
+}
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(state==='play')update(dt);
+ x.fillStyle='#10213f';x.fillRect(0,0,W,H);
+ x.fillStyle='#fff';for(const s of snow){s.y=(s.y+s.v*dt)%1;x.globalAlpha=.6;x.beginPath();x.arc(s.x*W,s.y*H,s.r,0,7);x.fill()}x.globalAlpha=1;
+ x.fillStyle='#e8f1fb';x.fillRect(0,H-48,W,48);
+ emo('🎄',34,H-70,54);emo('⛄',W-30,H-66,44);
+ if(state==='start'){
+  emo('🐶',W/2,H*.24,90);text('Leftover Pup',H*.38,36,'#ffe082');
+  text('Drag to catch the leftovers',H*.48,20);
+  text('🍗 🥕 🥩 🥓 🧀  = yum',H*.55,22);
+  text('🍫 🧅 🍇 🧦  = yuck',H*.61,22);
+  text('🌟 = 5 points',H*.67,20);
+  text('Tap to start',H*.76,24,'#9be7a0');
+ }else{
+  for(const i of items)emo(i.e,i.x,i.y,42);
+  emo(dog.face,dog.x,H-80,64);
+  for(const p of parts){p.y-=40*dt;p.a-=dt;x.globalAlpha=Math.max(0,p.a);x.font='bold 22px system-ui';x.textAlign='center';x.fillStyle=p.col;x.fillText(p.s,p.x,p.y)}
+  x.globalAlpha=1;parts=parts.filter(p=>p.a>0);
+  x.font='bold 24px system-ui';x.textBaseline='middle';x.fillStyle='#fff';x.textAlign='left';x.fillText('Score '+score,16,30);
+  x.textAlign='right';x.fillText('❤️'.repeat(Math.max(0,lives)),W-16,30);
+  if(state==='over'){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,W,H);
+   emo('😴',W/2,H*.3,80);text('Tummy ache!',H*.43,34,'#ffe082');
+   text('Score '+score+'   Best '+best,H*.52,24);text('Tap to play again',H*.64,22,'#9be7a0')}
+ }
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

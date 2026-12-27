@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Circle Guard</title>
+<style>html,body{margin:0;height:100%;background:#14110d;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H;function rs(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',rs);rs();
+const R=Math.random,PI=Math.PI,TAU=PI*2;
+let st='menu',hp,score,best=0,ring,tgt,en,parts,t,spawn,pulse,pr,over;
+const GAP=1.7; // open arc (rad) where the ring has NO shield... shield arc = TAU-GAP? no: shield arc is 1.7 rad wide
+function reset(){hp=10;score=0;ring=-PI/2;tgt=ring;en=[];parts=[];t=0;spawn=1;pulse=0;pr=0;st='play'}
+function pt(e){const a=Math.atan2(e.clientY-H/2,e.clientX-W/2);tgt=a}
+cv.addEventListener('pointerdown',e=>{if(st!=='play'){reset();return}pt(e);if(e.pointerType!=='mouse'||e.button===2)firePulse()});
+cv.addEventListener('pointermove',pt);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(e.key===' ')firePulse();if(st!=='play'&&e.key==='Enter')reset()});
+function firePulse(){if(st!=='play'||pulse>0)return;pulse=6;pr=1;
+  for(const q of en){if(Math.hypot(q.x-W/2,q.y-H/2)<190){q.hp-=3}}}
+function burst(x,y,c,n){for(let i=0;i<n;i++){const a=R()*TAU,s=40+R()*160;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.5,c})}}
+function add(){
+  const a=R()*TAU,d=Math.hypot(W,H)/2+30,big=(score>0&&Math.floor(t)%14===13&&!en.some(q=>q.big));
+  en.push({x:W/2+Math.cos(a)*d,y:H/2+Math.sin(a)*d,big,hp:big?4:1,sp:(big?45:60)+Math.min(70,t*1.4)+R()*25,r:big?20:11});
+}
+function step(dt){
+  t+=dt;spawn-=dt;pulse=Math.max(0,pulse-dt);if(pr>0)pr=Math.max(0,pr-dt*2.5);
+  if(spawn<=0){add();spawn=Math.max(.35,1.1-t*0.012)}
+  let d=((tgt-ring+PI)%TAU+TAU)%TAU-PI;ring+=Math.max(-9*dt,Math.min(9*dt,d*14*dt));
+  const cx=W/2,cy=H/2,RR=64;
+  for(let i=en.length-1;i>=0;i--){
+    const q=en[i],a=Math.atan2(cy-q.y,cx-q.x);q.x+=Math.cos(a)*q.sp*dt;q.y+=Math.sin(a)*q.sp*dt;
+    const dd=Math.hypot(q.x-cx,q.y-cy),ea=Math.atan2(q.y-cy,q.x-cx);
+    if(dd<RR+q.r&&dd>RR-q.r-6){
+      const diff=Math.abs(((ea-ring+PI)%TAU+TAU)%TAU-PI);
+      if(diff<GAP/2){q.hp--;burst(q.x,q.y,'#8fd8ff',6);q.x=cx+Math.cos(ea)*(RR+q.r+14);q.y=cy+Math.sin(ea)*(RR+q.r+14);q.sp=-q.sp*0.8;
+        if(q.hp<=0){score+=q.big?5:1;burst(q.x,q.y,'#e9fbff',14);en.splice(i,1)}continue}
+    }
+    if(q.hp<=0){score+=q.big?5:1;burst(q.x,q.y,'#e9fbff',14);en.splice(i,1);continue}
+    if(dd<22){hp-=q.big?3:1;burst(cx,cy,'#ff6a3a',16);en.splice(i,1)}
+    else if(q.sp<0&&dd>Math.hypot(W,H)/2+60)en.splice(i,1);
+  }
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt;if(p.l<=0)parts.splice(i,1)}
+  if(hp<=0){st='over';best=Math.max(best,score)}
+}
+function brick(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(x,y+h-3,w,3);ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(x,y,w,2)}
+function draw(){
+  const cx=W/2,cy=H/2;
+  ctx.fillStyle='#2b2418';ctx.fillRect(0,0,W,H);
+  for(let x=0;x<W;x+=40)for(let y=0;y<H;y+=40){if(((x+y)/40)&1){ctx.fillStyle='#302919';ctx.fillRect(x,y,40,40)}}
+  // pulse ring
+  if(pr>0){ctx.beginPath();ctx.arc(cx,cy,190*(1-pr)+30,0,TAU);ctx.strokeStyle='rgba(255,154,46,'+pr+')';ctx.lineWidth=6;ctx.stroke()}
+  // faint full circle track
+  ctx.beginPath();ctx.arc(cx,cy,64,0,TAU);ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=3;ctx.stroke();
+  // shield arc
+  ctx.beginPath();ctx.arc(cx,cy,64,ring-GAP/2,ring+GAP/2);ctx.strokeStyle='#ffb04a';ctx.lineWidth=12;ctx.lineCap='round';ctx.stroke();
+  // mech core
+  brick(cx-16,cy-16,32,32,'#ff8a1f');ctx.fillStyle='#ffe21a';ctx.fillRect(cx-5,cy-5,10,10);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(ring);brick(14,-4,20,8,'#7a3b1a');ctx.restore();
+  brick(cx-16,cy+16,14,8,'#2e7d32');brick(cx+2,cy+16,14,8,'#1e6bd6');
+  for(const q of en){
+    ctx.beginPath();ctx.moveTo(q.x,q.y-q.r*1.25);ctx.lineTo(q.x+q.r,q.y);ctx.lineTo(q.x,q.y+q.r*1.25);ctx.lineTo(q.x-q.r,q.y);ctx.closePath();
+    ctx.fillStyle=q.big?'#4a7bff':'#8fd8ff';ctx.fill();ctx.strokeStyle='#e9fbff';ctx.lineWidth=2;ctx.stroke();
+  }
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.l*2);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)}
+  ctx.globalAlpha=1;
+  ctx.fillStyle='#fff';ctx.font='bold 18px system-ui';ctx.textAlign='left';ctx.fillText('Score '+score,14,28);
+  ctx.textAlign='right';ctx.fillText('Core '+'♥'.repeat(Math.max(0,hp)),W-14,28);
+  ctx.textAlign='center';ctx.font='13px system-ui';ctx.fillStyle=pulse>0?'#999':'#ffb04a';
+  ctx.fillText(pulse>0?'Pulse '+pulse.toFixed(1)+'s':'Tap / Space = pulse',cx,H-24);
+  if(st!=='play'){
+    ctx.fillStyle='rgba(10,8,6,.8)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#ff9a2e';ctx.font='bold 34px system-ui';ctx.textAlign='center';
+    ctx.fillText(st==='menu'?'CIRCLE GUARD':'CORE DOWN',cx,cy-50);
+    ctx.fillStyle='#fff';ctx.font='15px system-ui';
+    if(st==='menu'){ctx.fillText('Point or drag to swing the orange shield arc.',cx,cy-12);ctx.fillText('Block the diamonds. Big blue ones take 4 hits.',cx,cy+12);ctx.fillText('Tap or Space fires a pulse (every 6s).',cx,cy+36)}
+    else{ctx.fillText('Score '+score+'   Best '+best,cx,cy-8)}
+    ctx.fillStyle='#ffe21a';ctx.font='bold 18px system-ui';ctx.fillText('Tap to '+(st==='menu'?'start':'play again'),cx,cy+80);
+  }
+}
+let last=performance.now();
+(function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;if(st==='play')step(dt);draw();requestAnimationFrame(loop)})(last);
+</script></body></html>

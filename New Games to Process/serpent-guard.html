@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Serpent Guard</title>
+<style>html,body{margin:0;height:100%;background:#14110d;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W,H;function rs(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',rs);rs();
+const R=Math.random,PI=Math.PI,TAU=PI*2;
+let sp,sp2=0,wave=0,st='menu',hp,score,best=0,ring,tgt,en,parts,t,spawn,pulse,pr,over;
+const RR=64,GAP=1.7; // open arc (rad) where the ring has NO shield... shield arc = TAU-GAP? no: shield arc is 1.7 rad wide
+function newSerpent(){wave++;const m=24+wave*8;sp={segs:[],ang:R()*TAU,hp:m,max:m,tx:W/2,ty:H/2,spit:2,hit:0,cool:0,gone:0};const a=R()*TAU,d=Math.hypot(W,H)/2+40;for(let i=0;i<9;i++)sp.segs.push({x:W/2+Math.cos(a)*(d+i*26),y:H/2+Math.sin(a)*(d+i*26),r:i===0?20:i===8?13:16,cd:0});sp.ang=a+PI;pick()}
+function pick(){const a=R()*TAU,d=130+R()*Math.min(W,H)*0.3;sp.tx=W/2+Math.cos(a)*d;sp.ty=H/2+Math.sin(a)*d}
+function reset(){wave=0;newSerpent();hp=10;score=0;ring=-PI/2;tgt=ring;en=[];parts=[];t=0;spawn=1;pulse=0;pr=0;st='play'}
+function pt(e){const a=Math.atan2(e.clientY-H/2,e.clientX-W/2);tgt=a}
+cv.addEventListener('pointerdown',e=>{if(st!=='play'){reset();return}pt(e);if(e.pointerType!=='mouse'||e.button===2)firePulse()});
+cv.addEventListener('pointermove',pt);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(e.key===' ')firePulse();if(st!=='play'&&e.key==='Enter')reset()});
+function firePulse(){if(st!=='play'||pulse>0)return;pulse=6;pr=1;
+  for(const q of en){if(Math.hypot(q.x-W/2,q.y-H/2)<190){q.hp-=3}}
+  if(sp)for(let i=1;i<sp.segs.length;i++){const g=sp.segs[i];if(Math.hypot(g.x-W/2,g.y-H/2)<190+g.r){sp.hp-=4;burst(g.x,g.y,'#4fd0ff',10)}}}
+function burst(x,y,c,n){for(let i=0;i<n;i++){const a=R()*TAU,s=40+R()*160;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:.5,c})}}
+function add(){
+  const a=R()*TAU,d=Math.hypot(W,H)/2+30,big=(score>0&&Math.floor(t)%14===13&&!en.some(q=>q.big));
+  en.push({x:W/2+Math.cos(a)*d,y:H/2+Math.sin(a)*d,big,hp:big?4:1,sp:(big?45:60)+Math.min(70,t*1.4)+R()*25,r:big?20:11});
+}
+function step(dt){
+  t+=dt;spawn-=dt;pulse=Math.max(0,pulse-dt);if(pr>0)pr=Math.max(0,pr-dt*2.5);
+  if(spawn<=0){add();spawn=Math.max(.35,1.1-t*0.012)}
+  let d=((tgt-ring+PI)%TAU+TAU)%TAU-PI;ring+=Math.max(-9*dt,Math.min(9*dt,d*14*dt));
+  const cx=W/2,cy=H/2;
+  for(let i=en.length-1;i>=0;i--){
+    const q=en[i],a=Math.atan2(cy-q.y,cx-q.x);q.x+=Math.cos(a)*q.sp*dt;q.y+=Math.sin(a)*q.sp*dt;
+    const dd=Math.hypot(q.x-cx,q.y-cy),ea=Math.atan2(q.y-cy,q.x-cx);
+    if(dd<RR+q.r&&dd>RR-q.r-6){
+      const diff=Math.abs(((ea-ring+PI)%TAU+TAU)%TAU-PI);
+      if(diff<GAP/2){q.hp--;burst(q.x,q.y,'#8fd8ff',6);q.x=cx+Math.cos(ea)*(RR+q.r+14);q.y=cy+Math.sin(ea)*(RR+q.r+14);q.sp=-q.sp*0.8;
+        if(q.hp<=0){score+=q.big?5:1;burst(q.x,q.y,'#e9fbff',14);en.splice(i,1)}continue}
+    }
+    if(q.hp<=0){score+=q.big?5:1;burst(q.x,q.y,'#e9fbff',14);en.splice(i,1);continue}
+    if(dd<22){hp-=q.big?3:1;burst(cx,cy,'#ff6a3a',16);en.splice(i,1)}
+    else if(q.sp<0&&dd>Math.hypot(W,H)/2+60)en.splice(i,1);
+  }
+
+  if(sp){
+    const h=sp.segs[0];sp.hit-=dt;
+    let dd=((Math.atan2(sp.ty-h.y,sp.tx-h.x)-sp.ang+PI)%TAU+TAU)%TAU-PI;sp.ang+=Math.max(-1.4*dt,Math.min(1.4*dt,dd));
+    const spd=70+wave*8;h.x+=Math.cos(sp.ang)*spd*dt;h.y+=Math.sin(sp.ang)*spd*dt;
+    if(Math.hypot(h.x-sp.tx,h.y-sp.ty)<40)pick();
+    for(let i=1;i<sp.segs.length;i++){const a=sp.segs[i-1],g=sp.segs[i],dx=a.x-g.x,dy=a.y-g.y,dl=Math.hypot(dx,dy)||1,w=(a.r+g.r)*0.85;if(dl>w){g.x+=dx/dl*(dl-w);g.y+=dy/dl*(dl-w)}}
+    sp.spit-=dt;if(sp.spit<=0){sp.spit=Math.max(1,2.4-wave*0.2);en.push({x:h.x,y:h.y,big:false,hp:1,sp:80+wave*6,r:11})}
+    for(let i=0;i<sp.segs.length;i++){
+      const g=sp.segs[i];g.cd-=dt;
+      const dc=Math.hypot(g.x-cx,g.y-cy),ea=Math.atan2(g.y-cy,g.x-cx);
+      if(dc<RR+g.r&&dc>RR-g.r-8){
+        const diff=Math.abs(((ea-ring+PI)%TAU+TAU)%TAU-PI);
+        if(diff<GAP/2){
+          if(i===0){sp.ang=ea;pick();h.x=cx+Math.cos(ea)*(RR+g.r+10);h.y=cy+Math.sin(ea)*(RR+g.r+10);burst(h.x,h.y,'#bbb',6)}
+          else if(g.cd<=0){g.cd=.3;sp.hp-=1;burst(g.x,g.y,'#4fd0ff',5)}
+        }
+      }
+      if(dc<g.r+18&&sp.hit<=0){sp.hit=1;hp-=i===0?3:2;burst(cx,cy,'#ff6a3a',20);if(i===0)pick()}
+    }
+    if(sp.hp<=0){for(const g of sp.segs)burst(g.x,g.y,'#4fd0ff',12);score+=20;sp=null;sp2=3}
+  }else{sp2-=dt;if(sp2<=0)newSerpent()}
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt;if(p.l<=0)parts.splice(i,1)}
+  if(hp<=0){st='over';best=Math.max(best,score)}
+}
+function brick(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(x,y+h-3,w,3);ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(x,y,w,2)}
+function draw(){
+  const cx=W/2,cy=H/2;
+  ctx.fillStyle='#2b2418';ctx.fillRect(0,0,W,H);
+  for(let x=0;x<W;x+=40)for(let y=0;y<H;y+=40){if(((x+y)/40)&1){ctx.fillStyle='#302919';ctx.fillRect(x,y,40,40)}}
+  // pulse ring
+  if(pr>0){ctx.beginPath();ctx.arc(cx,cy,190*(1-pr)+30,0,TAU);ctx.strokeStyle='rgba(255,154,46,'+pr+')';ctx.lineWidth=6;ctx.stroke()}
+  // faint full circle track
+  ctx.beginPath();ctx.arc(cx,cy,64,0,TAU);ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=3;ctx.stroke();
+  // shield arc
+  ctx.beginPath();ctx.arc(cx,cy,64,ring-GAP/2,ring+GAP/2);ctx.strokeStyle='#ffb04a';ctx.lineWidth=12;ctx.lineCap='round';ctx.stroke();
+  // mech core
+  brick(cx-16,cy-16,32,32,'#ff8a1f');ctx.fillStyle='#ffe21a';ctx.fillRect(cx-5,cy-5,10,10);
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(ring);brick(14,-4,20,8,'#7a3b1a');ctx.restore();
+  brick(cx-16,cy+16,14,8,'#2e7d32');brick(cx+2,cy+16,14,8,'#1e6bd6');
+
+  if(sp){for(let i=sp.segs.length-1;i>=0;i--){const g=sp.segs[i];ctx.save();ctx.translate(g.x,g.y);
+    if(i===0){ctx.rotate(sp.ang);ctx.fillStyle='#e0b020';ctx.beginPath();ctx.moveTo(-6,-16);ctx.lineTo(-20,-34);ctx.lineTo(8,-20);ctx.fill();ctx.beginPath();ctx.moveTo(-6,16);ctx.lineTo(-20,34);ctx.lineTo(8,20);ctx.fill();
+      ctx.beginPath();ctx.ellipse(0,0,g.r+5,g.r,0,0,TAU);ctx.fillStyle='#1c2a8a';ctx.fill();ctx.strokeStyle='#4fd0ff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#38e8c8';ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(0,-7);ctx.lineTo(10,0);ctx.lineTo(0,7);ctx.fill()}
+    else{ctx.beginPath();ctx.arc(0,0,g.r,0,TAU);ctx.fillStyle='#1c2a8a';ctx.fill();ctx.strokeStyle=i===sp.segs.length-1?'#e0b020':'#4fd0ff';ctx.lineWidth=2;ctx.stroke();
+      if(i<sp.segs.length-1){ctx.beginPath();ctx.moveTo(0,-9);ctx.lineTo(8,0);ctx.lineTo(0,9);ctx.lineTo(-8,0);ctx.closePath();ctx.fillStyle='#38e8c8';ctx.fill()}}
+    ctx.restore()}
+    const bw=Math.min(W-120,360);ctx.fillStyle='#000a';ctx.fillRect(W/2-bw/2-2,38,bw+4,12);ctx.fillStyle='#ff9a2e';ctx.fillRect(W/2-bw/2,40,bw*Math.max(0,sp.hp)/sp.max,8);}
+  for(const q of en){
+    ctx.beginPath();ctx.moveTo(q.x,q.y-q.r*1.25);ctx.lineTo(q.x+q.r,q.y);ctx.lineTo(q.x,q.y+q.r*1.25);ctx.lineTo(q.x-q.r,q.y);ctx.closePath();
+    ctx.fillStyle=q.big?'#4a7bff':'#8fd8ff';ctx.fill();ctx.strokeStyle='#e9fbff';ctx.lineWidth=2;ctx.stroke();
+  }
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.l*2);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)}
+  ctx.globalAlpha=1;
+  ctx.fillStyle='#fff';ctx.font='bold 18px system-ui';ctx.textAlign='left';ctx.fillText('Score '+score,14,28);
+  ctx.textAlign='right';ctx.fillText('Core '+'♥'.repeat(Math.max(0,hp)),W-14,28);
+  ctx.textAlign='center';ctx.font='13px system-ui';ctx.fillStyle=pulse>0?'#999':'#ffb04a';
+  ctx.fillText(pulse>0?'Pulse '+pulse.toFixed(1)+'s':'Tap / Space = pulse',cx,H-24);
+  if(st!=='play'){
+    ctx.fillStyle='rgba(10,8,6,.8)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#ff9a2e';ctx.font='bold 34px system-ui';ctx.textAlign='center';
+    ctx.fillText(st==='menu'?'SERPENT GUARD':'CORE DOWN',cx,cy-50);
+    ctx.fillStyle='#fff';ctx.font='15px system-ui';
+    if(st==='menu'){ctx.fillText('Point or drag to swing the orange shield arc.',cx,cy-12);ctx.fillText('Block diamonds. The serpent head bounces off the arc;',cx,cy+12);ctx.fillText('hit its body with the arc or a pulse to wound it.',cx,cy+36)}
+    else{ctx.fillText('Score '+score+'   Best '+best,cx,cy-8)}
+    ctx.fillStyle='#ffe21a';ctx.font='bold 18px system-ui';ctx.fillText('Tap to '+(st==='menu'?'start':'play again'),cx,cy+80);
+  }
+}
+let last=performance.now();
+(function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;if(st==='play')step(dt);draw();requestAnimationFrame(loop)})(last);
+</script></body></html>

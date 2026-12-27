@@ -1,0 +1,898 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Halloween Ship</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chewy&display=swap">
+<style>
+/* Layout: one tall portrait first-person view from a ship flying over a round island battle, centred on a night ground. Single dark look by choice. */
+:root {
+  --night: #120a1f;
+  --night-2: #241240;
+  --orange: #ff7a1a;
+  --purple: #7a2cff;
+  --candy: #ffd93d;
+  --ghost: #f3efff;
+  --display: 'Chewy', 'Trebuchet MS', 'Arial Rounded MT Bold', sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0;
+  box-sizing: border-box;
+  background: var(--night);
+  color: var(--ghost);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 8px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  overflow: hidden;
+  font-family: var(--display);
+}
+#c {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 18px;
+  background: var(--night-2);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+  outline: none;
+}
+#c:focus-visible { box-shadow: 0 0 0 3px var(--candy); }
+</style>
+
+<canvas id="c" tabindex="0" aria-label="Halloween Ship game. First person view from a ship flying over a round island with water around it. Hold and drag to turn and shoot, tap the Nuke button for a pumpkin nuke."></canvas>
+
+<script>
+(function () {
+  var W = 360, H = 640, HOR = 170, F = 214, CAMH = 36, ARENA = 100, LAND = 70, CROSS_Y = 318, PI = Math.PI, TAU = PI * 2;
+  var cv = document.getElementById('c');
+  var ctx = cv.getContext('2d');
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  var ORANGE = '#ff7a1a', ORANGE_D = '#c94f00', PURPLE = '#7a2cff', CANDY = '#ffd93d';
+  var FONT = "'Chewy','Trebuchet MS','Arial Rounded MT Bold',sans-serif";
+  var KEY = 'halloween-ship-island-best';
+  var best = 0;
+  try { best = +localStorage.getItem(KEY) || 0; } catch (e) {}
+
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function norm(a) { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+  var state = 'title', score = 0, t = 0, over_t = 0, shake = 0, flash = 0, hurt = 0, newBest = false, wave = 1, spawned = 0, kills = 0;
+  var hull = 6, HULL_MAX = 6, nukes = 3, noNuke = 0;
+  var yaw = 0, yawV = 0, firing = false, lookPid = null, lastX = 0, gunT = 0, gunSide = 0, muz = [0, 0], aimOn = false;
+  var enemies = [], shells = [], blasts = [], rockets = [], gbeams = [], tracers = [], parts = [], pops = [];
+  var spawnT = 1, shipT = 20, keys = {};
+
+  /* ---------- audio ---------- */
+  var ac = null, SR = 22050, clips = {};
+  function audio() {
+    if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } }
+    if (ac && ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
+    return ac;
+  }
+  function wavUri(samples) {
+    var n = samples.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), i;
+    function ws(o, s) { for (var k = 0; k < s.length; k++) v.setUint8(o + k, s.charCodeAt(k)); }
+    ws(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    ws(36, 'data'); v.setUint32(40, n * 2, true);
+    for (i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 32767, true);
+    var bin = '', bytes = new Uint8Array(buf);
+    for (i = 0; i < bytes.length; i += 4096) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
+  function playClip(name, synth, fallback, vol) {
+    try {
+      if (!clips[name]) clips[name] = wavUri(synth());
+      var a = new Audio(clips[name]); a.volume = vol || 1;
+      a.onerror = fallback;
+      var pr = a.play(); if (pr && pr.catch) pr.catch(fallback);
+    } catch (e) { fallback(); }
+  }
+  function boomWebAudio(dur, vol, cut) {
+    var a = audio(); if (!a) return;
+    var len = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    var src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = buf; f.type = 'lowpass'; f.frequency.value = cut; g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(a.destination); src.start();
+  }
+  function boomSound(dur, vol, cut) {
+    playClip('boom' + dur + '_' + cut, function () {
+      var n = Math.floor(SR * dur), out = new Float32Array(n), lp = 0, al = Math.min(0.9, cut / 1500), peak = 0.0001, i;
+      for (i = 0; i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * al; out[i] = lp * Math.pow(1 - i / n, 2); peak = Math.max(peak, Math.abs(out[i])); }
+      for (i = 0; i < n; i++) out[i] = out[i] / peak * Math.min(1, vol + 0.25);
+      return out;
+    }, function () { boomWebAudio(dur, vol, cut); });
+  }
+  function pewSound() {
+    playClip('pew', function () {
+      var n = Math.floor(SR * 0.09), out = new Float32Array(n), ph = 0;
+      for (var i = 0; i < n; i++) { var p = i / n; ph += (950 - 600 * p) / SR; out[i] = Math.sin(TAU * ph) * Math.pow(1 - p, 1.5) * 0.45; }
+      return out;
+    }, function () {}, 0.5);
+  }
+  function blipSound() {
+    playClip('blip', function () {
+      var n = Math.floor(SR * 0.16), out = new Float32Array(n), ph = 0;
+      for (var i = 0; i < n; i++) { var p = i / n; ph += (400 + 500 * p) / SR; out[i] = Math.sin(TAU * ph) * Math.pow(1 - p, 1.2) * 0.5; }
+      return out;
+    }, function () {}, 0.7);
+  }
+
+  /* ---------- world helpers ---------- */
+  var decor = [], posts = [], stars = [], i, j;
+  for (i = 0; i < 46; i++) decor.push({ phi: rnd(-PI, PI), d: rnd(12, 63), k: Math.floor(Math.random() * 3), s: rnd(0.8, 1.25) });
+  for (i = 0; i < 72; i++) posts.push({ phi: -PI + i * TAU / 72 });
+  for (i = 0; i < 80; i++) stars.push({ phi: rnd(-PI, PI), el: rnd(0.03, 0.9), r: rnd(0.6, 1.5), ph: rnd(0, 6) });
+
+  function proj(a, d, h) {
+    var z = d * Math.cos(a);
+    if (z < 1.5 || Math.abs(a) > 1.15) return null;
+    var sc = F / z;
+    return { x: W / 2 + Math.tan(a) * F, y: HOR + (CAMH - (h || 0)) * sc, sc: sc, z: z };
+  }
+  // position of anything in the world: polar (phi, d) or flat (x, z), plus a height
+  function wpos(o) {
+    var phi, d;
+    if (o.x !== undefined) { phi = Math.atan2(o.x, o.z); d = Math.hypot(o.x, o.z); } else { phi = o.phi; d = o.d; }
+    return { phi: phi, d: d, h: o.h !== undefined ? o.h : (o.kind === 'ship' ? 8 : 5) };
+  }
+  function wxz(o) { var p = wpos(o); return { x: Math.sin(p.phi) * p.d, z: Math.cos(p.phi) * p.d }; }
+  function wdist(a, b) { var p = wxz(a), q = wxz(b); return Math.hypot(p.x - q.x, p.z - q.z); }
+  function screenOf(o) {
+    var p = wpos(o), pr = proj(norm(p.phi - yaw), p.d, p.h);
+    return pr || { x: W / 2, y: CROSS_Y - 40, sc: 1 };
+  }
+
+  /* wandering flyers: they pick random places over the island and fly there */
+  function newWaypoint(o) {
+    var a = rnd(-PI, PI), d = rnd(24, 80);
+    o.wx = Math.sin(a) * d; o.wz = Math.cos(a) * d; o.wh = rnd(o.hlo, o.hhi); o.sp = rnd(10, 20);
+  }
+  function makeWander(hlo, hhi) {
+    var a = rnd(-PI, PI), d = rnd(30, 70), o = { x: Math.sin(a) * d, z: Math.cos(a) * d, h: rnd(hlo, hhi), hlo: hlo, hhi: hhi };
+    newWaypoint(o); return o;
+  }
+  function wander(o, dt) {
+    var dx = o.wx - o.x, dz = o.wz - o.z, d = Math.hypot(dx, dz);
+    if (d < 4) newWaypoint(o);
+    else { o.x += dx / d * o.sp * dt; o.z += dz / d * o.sp * dt; }
+    o.h += (o.wh - o.h) * Math.min(1, dt * 0.8);
+  }
+
+  /* ---------- friends ---------- */
+  var PAL_A = { wing: '#8a3cff', wingD: '#5a1fc0', t1: '#ff7a1a', t2: '#ffa24d', tip: '#ffd2a6' };
+  var PAL_B = { wing: '#46c24a', wingD: '#2c8530', t1: '#ff7a1a', t2: '#ffa24d', tip: '#ffd2a6' };
+  function makeShip(pal) {
+    var s = { x: 0, y: 0, sc: 0.5, pal: pal, tails: [[], []] };
+    for (var k = 0; k < 2; k++) for (var q = 0; q < 7; q++) s.tails[k].push({ x: 0, y: q * 3 });
+    return s;
+  }
+  var airShips = [], helis = [], fships = [], ftanks = [];
+  function makeAirShip(pal, fire) { var o = makeWander(26, 58); o.ship = makeShip(pal); o.fire = fire; o.color = pal === PAL_A ? '#c9a6ff' : '#9bff7d'; return o; }
+  function makeHeli(fire) { var o = makeWander(18, 42); o.fire = fire; o.hover = rnd(0, 6); return o; }
+  airShips = [makeAirShip(PAL_A, 1.2), makeAirShip(PAL_B, 2.0)];
+  helis = [makeHeli(1.5), makeHeli(2.6)];
+  fships = [{ phi: 0.4, d: 86, om: 0.07, h: 8, fire: 2.5 }, { phi: PI + 0.4, d: 90, om: -0.06, h: 8, fire: 3.4 }];
+  function makeFTank(k) { return { phi: -PI + k * TAU / 3, d: 46, om: (k % 2 ? -1 : 1) * rnd(0.07, 0.12), hp: 6, max: 6, fire: rnd(0.6, 1.4), flash: 0, muz: 0, dead: false, resp: 0, seed: rnd(0, 6), w: 14 }; }
+  function resetFTanks() { ftanks = [makeFTank(0), makeFTank(1), makeFTank(2)]; }
+  resetFTanks();
+
+  function updateTails(s, driftX) {
+    for (var k = 0; k < 2; k++) {
+      var ch = s.tails[k], dir = k ? 1 : -1, seg = 6.5 * s.sc;
+      ch[0].x = s.x + dir * 18 * s.sc; ch[0].y = s.y + 10 * s.sc;
+      for (var q = 1; q < ch.length; q++) {
+        var wx = ch[q - 1].x + Math.sin(t * 9 - q * 0.9 + k * 1.7) * 3 * s.sc + dir * q * 0.6 - driftX * 0.3;
+        var wy = ch[q - 1].y + seg;
+        ch[q].x += (wx - ch[q].x) * 0.4; ch[q].y += (wy - ch[q].y) * 0.4;
+        var dx = ch[q].x - ch[q - 1].x, dy = ch[q].y - ch[q - 1].y, d = Math.hypot(dx, dy) || 1;
+        ch[q].x = ch[q - 1].x + dx / d * seg; ch[q].y = ch[q - 1].y + dy / d * seg;
+      }
+    }
+  }
+
+  /* ---------- tassels hanging in your own cockpit ---------- */
+  var ptails = [[], []], ANCH = [{ x: 112, y: 14 }, { x: 248, y: 14 }];
+  for (i = 0; i < 2; i++) for (j = 0; j < 8; j++) ptails[i].push({ x: ANCH[i].x, y: ANCH[i].y + j * 8 });
+  function updatePT() {
+    for (var k = 0; k < 2; k++) {
+      var ch = ptails[k];
+      ch[0].x = ANCH[k].x; ch[0].y = ANCH[k].y;
+      for (var q = 1; q < ch.length; q++) {
+        var wx = ch[q - 1].x + Math.sin(t * 3 - q * 0.7 + k * 2) * 1.2 - yawV * q * 1.7;
+        var wy = ch[q - 1].y + 8;
+        ch[q].x += (wx - ch[q].x) * 0.3; ch[q].y += (wy - ch[q].y) * 0.3;
+        var dx = ch[q].x - ch[q - 1].x, dy = ch[q].y - ch[q - 1].y, d = Math.hypot(dx, dy) || 1;
+        ch[q].x = ch[q - 1].x + dx / d * 8; ch[q].y = ch[q - 1].y + dy / d * 8;
+      }
+    }
+  }
+
+  /* ---------- game flow ---------- */
+  function makeTank(phi, stop, boss) {
+    return { kind: 'tank', phi: phi, d: LAND - 4, stop: stop, w: boss ? 26 : 14, hp: boss ? 16 : 4, max: boss ? 16 : 4, boss: boss, fire: rnd(1.2, 2.4), flash: 0, muz: 0, om: (Math.random() < 0.5 ? -1 : 1) * rnd(0.05, 0.16), dead: false };
+  }
+  function makeEnemyShip(phi) {
+    return { kind: 'ship', phi: phi, d: 84, stop: 84, w: 34, hp: 9, max: 9, boss: false, fire: rnd(2, 3.5), flash: 0, muz: 0, om: (Math.random() < 0.5 ? -1 : 1) * rnd(0.05, 0.09), dead: false, h: 8 };
+  }
+  function resetWorld() { enemies = []; shells = []; blasts = []; rockets = []; gbeams = []; tracers = []; parts = []; pops = []; }
+  function startGame() {
+    audio();
+    state = 'play'; score = 0; t = 0; shake = 0; flash = 0; hurt = 0; newBest = false; wave = 1; spawned = 0; kills = 0;
+    hull = HULL_MAX; nukes = 3; noNuke = 0; spawnT = 0.8; shipT = 22; gunT = 0;
+    resetWorld(); resetFTanks();
+    pops.push({ x: W / 2, y: 200, text: 'Wave 1', c: CANDY, life: 1.4, big: true });
+  }
+  for (i = 0; i < 4; i++) { var dt0 = makeTank(-0.9 + i * 0.6, 40 + (i % 2) * 12, false); dt0.d = dt0.stop; enemies.push(dt0); }
+
+  function burst(x, y, color, n, v) {
+    for (var q = 0; q < n; q++) {
+      var a = Math.random() * TAU, sp = rnd(30, v || 200);
+      parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(0.3, 0.8), max: 0.8, c: color });
+    }
+  }
+  function pop(x, y, text, color) { pops.push({ x: x, y: y, text: text, c: color, life: 0.8 }); }
+
+  function endGame() {
+    state = 'over'; over_t = 0; firing = false;
+    if (score > best) { best = score; newBest = true; try { localStorage.setItem(KEY, String(best)); } catch (e) {} }
+  }
+  function killEnemy(e) {
+    e.dead = true; kills++;
+    var pts = e.boss ? 150 : e.kind === 'ship' ? 60 : 25;
+    score += pts;
+    var p = screenOf(e);
+    burst(p.x, p.y, e.boss ? ORANGE : '#9bb08a', e.boss || e.kind === 'ship' ? 44 : 24, 240);
+    burst(p.x, p.y, CANDY, 10, 180);
+    pop(p.x, p.y - 20, '+' + pts, e.boss ? ORANGE : '#d4ffc0');
+    boomSound(e.boss || e.kind === 'ship' ? 0.8 : 0.4, e.boss ? 0.5 : 0.3, 700);
+    if (e.boss || e.kind === 'ship') shake = Math.max(shake, 0.3);
+    if (kills % 8 === 0 && hull < HULL_MAX) { hull++; pop(W / 2, 330, 'Hull repaired +1', '#7dff6b'); }
+  }
+  function hitEnemy(e, dmg) {
+    if (e.dead) return;
+    e.hp -= dmg; e.flash = 0.1;
+    if (e.hp <= 0) killEnemy(e);
+  }
+  function hurtShip(dmg) {
+    if (state !== 'play') return;
+    hull -= dmg; hurt = 0.6; shake = Math.max(shake, 0.35); boomSound(0.35, 0.5, 520);
+    if (hull <= 0) { hull = 0; endGame(); }
+  }
+  function hitFTank(tk, dmg) {
+    tk.hp -= dmg; tk.flash = 0.15;
+    if (tk.hp <= 0 && !tk.dead) {
+      tk.dead = true; tk.resp = 12;
+      var p = screenOf(tk); burst(p.x, p.y, ORANGE, 30, 220); burst(p.x, p.y, PURPLE, 14, 200);
+      boomSound(0.6, 0.45, 600);
+    }
+  }
+  function shellH(s) { return 3 + 30 * Math.pow(Math.max(0, 1 - s.d / s.d0), 1.5); }
+
+  /* ---------- weapons ---------- */
+  var MUZ = [{ x: 112, y: 500 }, { x: 248, y: 500 }];
+  function shoot() {
+    var bestD = 1e9, tgt = null, kind = '', q, a, tol;
+    for (q = 0; q < enemies.length; q++) {
+      var e = enemies[q]; if (e.dead) continue;
+      a = Math.abs(norm(e.phi - yaw)); tol = Math.atan2(e.w * 0.55, e.d) + 0.04;
+      if (a < tol && e.d < bestD) { bestD = e.d; tgt = e; kind = 'tank'; }
+    }
+    for (q = 0; q < shells.length; q++) {
+      var s = shells[q];
+      a = Math.abs(norm(s.phi - yaw)); tol = Math.atan2(2.4, s.d) + 0.035;
+      if (a < tol && s.d < bestD) { bestD = s.d; tgt = s; kind = 'shell'; }
+    }
+    var m = MUZ[gunSide], ex = W / 2, ey = CROSS_Y;
+    if (tgt) {
+      var p = kind === 'tank' ? screenOf(tgt) : (proj(norm(tgt.phi - yaw), tgt.d, shellH(tgt)) || { x: W / 2, y: CROSS_Y });
+      ex = p.x; ey = p.y;
+      if (kind === 'tank') { hitEnemy(tgt, 1); burst(ex, ey, CANDY, 4, 110); }
+      else { tgt.dead = true; score += 5; burst(ex, ey, '#ff6b3d', 14, 150); pop(ex, ey - 10, '+5', '#ffd0a0'); }
+    }
+    tracers.push({ x1: m.x, y1: m.y, x2: ex, y2: ey, life: 0.1 });
+    muz[gunSide] = 0.07; gunSide = 1 - gunSide; pewSound();
+  }
+  function dropNuke() {
+    if (state !== 'play') return;
+    if (nukes < 1) { noNuke = 0.3; return; }
+    nukes -= 1; blipSound();
+    rockets.push({ phi: yaw, d: 6 });
+  }
+  function explodeNuke(phi, d) {
+    var R = 30;
+    blasts.push({ phi: phi, d: d, life: 0.9, max: 0.9, R: R });
+    flash = 0.5; shake = 0.6; boomSound(1.2, 0.8, 380);
+    var px = Math.sin(phi) * d, pz = Math.cos(phi) * d, q;
+    for (q = 0; q < enemies.length; q++) {
+      var e = enemies[q];
+      if (!e.dead && Math.hypot(Math.sin(e.phi) * e.d - px, Math.cos(e.phi) * e.d - pz) < R + e.w / 2) hitEnemy(e, 10);
+    }
+    for (q = 0; q < shells.length; q++) {
+      if (Math.hypot(Math.sin(shells[q].phi) * shells[q].d - px, Math.cos(shells[q].phi) * shells[q].d - pz) < R) shells[q].dead = true;
+    }
+    var sp = screenOf({ phi: phi, d: d, h: 2 });
+    burst(sp.x, sp.y, ORANGE, 36, 300); burst(sp.x, sp.y, CANDY, 20, 240); burst(sp.x, sp.y, PURPLE, 16, 260);
+  }
+
+  /* ---------- input ---------- */
+  var BTN = { x: 180, y: 588, r: 32 };
+  function toLogical(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  }
+  function overBtn(p) { return Math.hypot(p.x - BTN.x, p.y - BTN.y) < BTN.r + 12; }
+  cv.addEventListener('pointerdown', function (e) {
+    audio();
+    var p = toLogical(e);
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    if (state === 'title' || (state === 'over' && over_t > 0.7)) { startGame(); return; }
+    if (state !== 'play') return;
+    if (overBtn(p)) { dropNuke(); return; }
+    lookPid = e.pointerId; lastX = p.x; firing = true;
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (e.pointerId !== lookPid || state !== 'play') return;
+    var p = toLogical(e);
+    yaw += (p.x - lastX) * 0.0085; lastX = p.x;
+  });
+  function up(e) { if (e.pointerId === lookPid) { lookPid = null; firing = false; } }
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  window.addEventListener('keydown', function (e) {
+    var k = e.key.toLowerCase();
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) > -1) e.preventDefault();
+    if (e.repeat) { keys[k] = true; return; }
+    keys[k] = true;
+    if ((k === ' ' || k === 'enter') && (state === 'title' || (state === 'over' && over_t > 0.7))) { startGame(); return; }
+    if (state === 'play' && k === 'n') dropNuke();
+  });
+  window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+
+  /* ---------- update ---------- */
+  function enemyFires(e, diff) {
+    var alive = ftanks.filter(function (f) { return !f.dead; });
+    if (alive.length && Math.random() < 0.35) {
+      var tk = pick(alive);
+      gbeams.push({ a: e, b: tk, life: 0.15, c: '#ff4f4f', w: 3 });
+      hitFTank(tk, 1);
+    } else {
+      var d0 = e.d - 4, spd = e.kind === 'ship' ? 40 : 52;
+      shells.push({ phi: e.phi, d: d0, d0: d0, spd: spd, dmg: 1, dead: false });
+      if (e.boss) {
+        shells.push({ phi: e.phi + 0.07, d: d0, d0: d0, spd: spd, dmg: 1, dead: false });
+        shells.push({ phi: e.phi - 0.07, d: d0, d0: d0, spd: spd, dmg: 1, dead: false });
+      }
+    }
+    e.muz = 0.18;
+    e.fire = (e.boss ? 2.4 : e.kind === 'ship' ? 3.6 : 3.4 - diff * 1.2) + rnd(0, 1);
+  }
+
+  function update(dt) {
+    t += dt;
+    if (shake > 0) shake -= dt;
+    if (flash > 0) flash -= dt;
+    if (hurt > 0) hurt -= dt;
+    var prevYaw = yaw, q, r;
+
+    if (state === 'play') {
+      var turn = (keys['arrowright'] || keys['d'] ? 1 : 0) - (keys['arrowleft'] || keys['a'] ? 1 : 0);
+      yaw += turn * 1.9 * dt;
+    } else { yaw += 0.18 * dt; }
+    yawV += ((yaw - prevYaw) / dt - yawV) * Math.min(1, dt * 8);
+    updatePT();
+
+    for (q = 0; q < airShips.length; q++) wander(airShips[q], dt);
+    for (q = 0; q < helis.length; q++) wander(helis[q], dt);
+    for (q = 0; q < fships.length; q++) fships[q].phi += fships[q].om * dt;
+    for (q = 0; q < ftanks.length; q++) {
+      var ft = ftanks[q];
+      if (ft.dead) { if (state === 'play') { ft.resp -= dt; if (ft.resp <= 0) { ft.dead = false; ft.hp = ft.max; ft.phi = rnd(-PI, PI); } } continue; }
+      ft.phi += ft.om * dt; ft.d = 46 + Math.sin(t * 0.4 + ft.seed) * 10;
+      if (ft.flash > 0) ft.flash -= dt;
+      if (ft.muz > 0) ft.muz -= dt;
+    }
+
+    if (state === 'play') {
+      var diff = Math.min(t / 120, 1);
+      var nw = 1 + Math.floor(t / 25);
+      if (nw !== wave) { wave = nw; pops.push({ x: W / 2, y: 200, text: 'Wave ' + wave, c: CANDY, life: 1.4, big: true }); }
+
+      if (noNuke > 0) noNuke -= dt;
+      if (nukes < 3) nukes = Math.min(3, nukes + dt * 0.34);
+
+      gunT -= dt;
+      if ((firing || keys[' ']) && gunT <= 0) { gunT = 0.16; shoot(); }
+      for (q = 0; q < 2; q++) if (muz[q] > 0) muz[q] -= dt;
+
+      var tankCount = 0, shipCount = 0;
+      for (q = 0; q < enemies.length; q++) { if (enemies[q].kind === 'ship') shipCount++; else tankCount++; }
+      spawnT -= dt;
+      if (spawnT <= 0 && tankCount < Math.min(8, 2 + wave)) {
+        spawned++;
+        var boss = spawned % 10 === 0;
+        enemies.push(makeTank(rnd(-PI, PI), boss ? 52 : rnd(30, 54), boss));
+        spawnT = Math.max(1.2, 3.6 - diff * 2.2);
+      }
+      shipT -= dt;
+      if (shipT <= 0) { if (shipCount < 2) enemies.push(makeEnemyShip(rnd(-PI, PI))); shipT = 16; }
+
+      for (q = 0; q < enemies.length; q++) {
+        var e = enemies[q];
+        if (e.flash > 0) e.flash -= dt;
+        if (e.muz > 0) e.muz -= dt;
+        if (e.kind === 'ship') { e.phi += e.om * dt; e.fire -= dt; if (e.fire <= 0) enemyFires(e, diff); continue; }
+        if (e.d > e.stop) e.d -= (e.boss ? 9 : 14) * dt;
+        else { e.phi += e.om * dt; e.fire -= dt; if (e.fire <= 0) enemyFires(e, diff); }
+      }
+
+      for (q = 0; q < ftanks.length; q++) {
+        var f = ftanks[q]; if (f.dead) continue;
+        f.fire -= dt;
+        if (f.fire <= 0 && enemies.length) {
+          var near = null, nd = 1e9;
+          for (r = 0; r < enemies.length; r++) { var dd = wdist(f, enemies[r]); if (dd < nd) { nd = dd; near = enemies[r]; } }
+          if (near) { gbeams.push({ a: f, b: near, life: 0.12, c: '#ffb347', w: 3 }); hitEnemy(near, 1); f.muz = 0.12; }
+          f.fire = rnd(1.1, 1.7);
+        }
+      }
+      for (q = 0; q < helis.length; q++) {
+        var hl = helis[q]; hl.fire -= dt;
+        if (hl.fire <= 0 && enemies.length) { var tg = pick(enemies); gbeams.push({ a: hl, b: tg, life: 0.18, c: '#ffb347', w: 4 }); hitEnemy(tg, 2); hl.fire = rnd(2, 3); }
+      }
+      for (q = 0; q < airShips.length; q++) {
+        var as = airShips[q]; as.fire -= dt;
+        if (as.fire <= 0 && enemies.length) { var tg2 = pick(enemies); gbeams.push({ a: as, b: tg2, life: 0.2, c: as.color, w: 4 }); hitEnemy(tg2, 2); as.fire = rnd(1.5, 2.3); }
+      }
+      for (q = 0; q < fships.length; q++) {
+        var fs = fships[q]; fs.fire -= dt;
+        if (fs.fire <= 0 && enemies.length) { var tg3 = pick(enemies); gbeams.push({ a: fs, b: tg3, life: 0.2, c: CANDY, w: 5 }); hitEnemy(tg3, 3); fs.fire = rnd(2.8, 3.8); }
+      }
+
+      for (q = 0; q < shells.length; q++) {
+        var s = shells[q]; s.d -= s.spd * dt;
+        if (!s.dead && s.d <= 5) { s.dead = true; hurtShip(s.dmg); }
+      }
+      for (q = 0; q < rockets.length; q++) {
+        var rk = rockets[q]; rk.d += 78 * dt;
+        if (rk.d >= 60) { rk.dead = true; explodeNuke(rk.phi, 60); }
+      }
+
+      enemies = enemies.filter(function (x) { return !x.dead; });
+      shells = shells.filter(function (x) { return !x.dead; });
+      rockets = rockets.filter(function (x) { return !x.dead; });
+
+      aimOn = false;
+      for (q = 0; q < enemies.length; q++) { if (Math.abs(norm(enemies[q].phi - yaw)) < Math.atan2(enemies[q].w * 0.55, enemies[q].d) + 0.04) aimOn = true; }
+      for (q = 0; q < shells.length; q++) { if (Math.abs(norm(shells[q].phi - yaw)) < Math.atan2(2.4, shells[q].d) + 0.035) aimOn = true; }
+    } else if (state === 'over') { over_t += dt; }
+
+    for (q = blasts.length - 1; q >= 0; q--) { blasts[q].life -= dt; if (blasts[q].life <= 0) blasts.splice(q, 1); }
+    for (q = gbeams.length - 1; q >= 0; q--) { gbeams[q].life -= dt; if (gbeams[q].life <= 0) gbeams.splice(q, 1); }
+    for (q = tracers.length - 1; q >= 0; q--) { tracers[q].life -= dt; if (tracers[q].life <= 0) tracers.splice(q, 1); }
+    for (q = parts.length - 1; q >= 0; q--) {
+      var pt = parts[q]; pt.life -= dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 200 * dt;
+      if (pt.life <= 0) parts.splice(q, 1);
+    }
+    for (q = pops.length - 1; q >= 0; q--) { pops[q].life -= dt; pops[q].y -= 30 * dt; if (pops[q].life <= 0) pops.splice(q, 1); }
+  }
+
+  /* ---------- drawing ---------- */
+  function rr(x, y, w, h, r, fill) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); }
+  function stud(x, y, r, c) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = c; ctx.fill();
+    ctx.beginPath(); ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.4, 0, TAU); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+  }
+  function text(str, x, y, size, fill, align, stroke) {
+    ctx.font = size + 'px ' + FONT; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle';
+    if (stroke) { ctx.lineWidth = Math.max(4, size / 6); ctx.lineJoin = 'round'; ctx.strokeStyle = stroke; ctx.strokeText(str, x, y); }
+    ctx.fillStyle = fill; ctx.fillText(str, x, y);
+  }
+  function drawPumpkin(x, y, sc) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+    ctx.fillStyle = '#e65f00'; ctx.beginPath(); ctx.ellipse(-8, 2, 9, 13, 0, 0, TAU); ctx.ellipse(8, 2, 9, 13, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.ellipse(0, 2, 10, 14, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#3d7d2a'; ctx.fillRect(-2, -14, 4, 6);
+    ctx.fillStyle = '#2a1209';
+    ctx.beginPath(); ctx.moveTo(-7, -1); ctx.lineTo(-3, -1); ctx.lineTo(-5, -5); ctx.closePath();
+    ctx.moveTo(7, -1); ctx.lineTo(3, -1); ctx.lineTo(5, -5); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-8, 6); ctx.lineTo(-4, 9); ctx.lineTo(0, 6); ctx.lineTo(4, 9); ctx.lineTo(8, 6); ctx.lineTo(5, 12); ctx.lineTo(0, 9); ctx.lineTo(-5, 12); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawShip(s) {
+    var p = s.pal;
+    for (var k = 0; k < 2; k++) {
+      var ch = s.tails[k];
+      for (var q = ch.length - 1; q >= 1; q--) {
+        ctx.beginPath(); ctx.moveTo(ch[q - 1].x, ch[q - 1].y); ctx.lineTo(ch[q].x, ch[q].y);
+        ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1, (7 - q * 0.6) * s.sc); ctx.strokeStyle = q % 2 ? p.t1 : p.t2; ctx.stroke();
+      }
+    }
+    ctx.save(); ctx.translate(s.x, s.y); ctx.scale(s.sc, s.sc);
+    rr(-12, -32, 24, 28, 3, p.wing); rr(-12, -8, 24, 4, 2, p.wingD);
+    stud(-5.5, -25, 3.6, p.wing); stud(5.5, -25, 3.6, p.wing); stud(-5.5, -13, 3.6, p.wing); stud(5.5, -13, 3.6, p.wing);
+    rr(-34, -4, 68, 17, 3, p.wing); rr(-34, 9, 68, 4, 2, p.wingD);
+    stud(-27, 3, 3.4, p.wing); stud(-17, 3, 3.4, p.wing); stud(17, 3, 3.4, p.wing); stud(27, 3, 3.4, p.wing);
+    rr(-24, -12, 11, 20, 2, p.t1); rr(13, -12, 11, 20, 2, p.t1);
+    rr(-10, -9, 20, 22, 6, '#1c0f1a');
+    ctx.restore();
+  }
+
+  var PAL_EN = { body: '#6f8561', dark: '#44543a', turret: '#55684a' };
+  var PAL_BOSS = { body: '#5d6e4a', dark: '#3a4830', turret: '#3d4a30' };
+  var PAL_FR = { body: ORANGE, dark: ORANGE_D, turret: '#8a3cff' };
+
+  function hpBar(x, y, w, ratio, color) {
+    rr(x - w / 2, y, w, 4, 2, 'rgba(0,0,0,0.6)');
+    rr(x - w / 2, y, w * Math.max(0, ratio), 4, 2, color);
+  }
+  function drawTankFront(p, w, pal, fl, face, muzOn, hpRatio) {
+    var k = (w * p.sc) / 40;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(k, k);
+    rr(-21, -9, 10, 9, 2, '#1b1226'); rr(11, -9, 10, 9, 2, '#1b1226');
+    rr(-17, -15, 34, 11, 3, fl ? '#fff' : pal.body); rr(-17, -7, 34, 3, 1, pal.dark);
+    rr(-11, -25, 22, 12, 5, fl ? '#fff' : pal.turret);
+    ctx.beginPath(); ctx.arc(0, -14, 4.2, 0, TAU); ctx.fillStyle = '#2a1a30'; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -14, 2.2, 0, TAU); ctx.fillStyle = '#0c0710'; ctx.fill();
+    if (face === 0) {
+      ctx.fillStyle = CANDY;
+      ctx.beginPath(); ctx.ellipse(-5.5, -20.5, 3, 2.2, 0.35, 0, TAU); ctx.ellipse(5.5, -20.5, 3, 2.2, -0.35, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#1b0f12';
+      ctx.beginPath(); ctx.arc(-5, -20.2, 1.1, 0, TAU); ctx.arc(5, -20.2, 1.1, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#1b0f12'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-9, -24.5); ctx.lineTo(-3, -22); ctx.moveTo(9, -24.5); ctx.lineTo(9, -24.5); ctx.moveTo(9, -24.5); ctx.lineTo(3, -22); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#ffe36a';
+      ctx.beginPath(); ctx.moveTo(-8.5, -18.5); ctx.lineTo(-2.5, -18.5); ctx.lineTo(-5.5, -24); ctx.closePath();
+      ctx.moveTo(2.5, -18.5); ctx.lineTo(8.5, -18.5); ctx.lineTo(5.5, -24); ctx.closePath(); ctx.fill();
+      rr(-1.5, -30, 3, 5, 1, '#3d7d2a');
+    }
+    if (muzOn) { ctx.fillStyle = 'rgba(255,220,100,0.9)'; ctx.beginPath(); ctx.arc(0, -14, 9, 0, TAU); ctx.fill(); }
+    ctx.restore();
+    if (hpRatio < 1) hpBar(p.x, p.y - 33 * k - 6, w * p.sc, hpRatio, hpRatio > 0.5 ? '#7dff6b' : hpRatio > 0.25 ? CANDY : '#ff4f4f');
+  }
+
+  function drawWarship(p, w, enemy, fl, muzOn, hpRatio) {
+    var k = (w * p.sc) / 60;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(k, k);
+    ctx.globalAlpha = 0.35; ctx.fillStyle = '#d8ecff'; ctx.beginPath(); ctx.ellipse(0, 1, 38, 4.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    var hull = enemy ? '#6f8561' : ORANGE, band = enemy ? '#44543a' : PURPLE, sup = enemy ? '#55684a' : ORANGE_D, brg = enemy ? '#6f8561' : '#ff9a3c';
+    if (fl) hull = brg = sup = '#fff';
+    rr(-30, -11, 60, 11, 4, hull); rr(-30, -4, 60, 4, 2, band);
+    rr(-16, -21, 32, 11, 2, sup);
+    ctx.beginPath(); ctx.arc(-11, -16, 4.5, 0, TAU); ctx.arc(11, -16, 4.5, 0, TAU); ctx.fillStyle = '#2a1a30'; ctx.fill();
+    ctx.beginPath(); ctx.arc(-11, -16, 2.4, 0, TAU); ctx.arc(11, -16, 2.4, 0, TAU); ctx.fillStyle = '#0c0710'; ctx.fill();
+    rr(-9, -33, 18, 13, 3, brg);
+    ctx.strokeStyle = '#2a1a30'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(0, -33); ctx.lineTo(0, -44); ctx.stroke();
+    ctx.fillStyle = enemy ? '#ff4f4f' : PURPLE; ctx.beginPath(); ctx.moveTo(0, -44); ctx.lineTo(9, -41); ctx.lineTo(0, -38); ctx.closePath(); ctx.fill();
+    if (enemy) {
+      ctx.fillStyle = CANDY; ctx.beginPath(); ctx.ellipse(-4, -27, 2.8, 2, 0.35, 0, TAU); ctx.ellipse(4, -27, 2.8, 2, -0.35, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#1b0f12'; ctx.beginPath(); ctx.arc(-3.6, -26.8, 1, 0, TAU); ctx.arc(3.6, -26.8, 1, 0, TAU); ctx.fill();
+    } else {
+      ctx.fillStyle = '#ffe36a';
+      ctx.beginPath(); ctx.moveTo(-6, -25); ctx.lineTo(-1.5, -25); ctx.lineTo(-3.8, -30); ctx.closePath(); ctx.moveTo(1.5, -25); ctx.lineTo(6, -25); ctx.lineTo(3.8, -30); ctx.closePath(); ctx.fill();
+    }
+    if (muzOn) { ctx.fillStyle = 'rgba(255,220,100,0.9)'; ctx.beginPath(); ctx.arc(-11, -16, 9, 0, TAU); ctx.arc(11, -16, 9, 0, TAU); ctx.fill(); }
+    ctx.restore();
+    if (hpRatio < 1) hpBar(p.x, p.y - 48 * k - 6, w * p.sc * 0.8, hpRatio, '#ff6b3d');
+  }
+
+  function drawHeli(p, size, seed) {
+    var k = (size * p.sc) / 40;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(k, k);
+    ctx.strokeStyle = PURPLE; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(6, -12); ctx.lineTo(-22, -17); ctx.stroke();
+    ctx.fillStyle = '#9a5cff'; ctx.beginPath(); ctx.moveTo(-22, -17); ctx.lineTo(-26, -25); ctx.lineTo(-18, -18); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#c9a6ff'; ctx.lineWidth = 1.5; var tr = Math.sin(t * 40 + seed) * 5; ctx.beginPath(); ctx.moveTo(-24, -17 - tr); ctx.lineTo(-24, -17 + tr); ctx.stroke();
+    ctx.strokeStyle = '#3a2a4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-9, -1); ctx.lineTo(10, -1); ctx.moveTo(-5, -6); ctx.lineTo(-6, -1); ctx.moveTo(5, -6); ctx.lineTo(6, -1); ctx.stroke();
+    ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.ellipse(0, -13, 14, 10, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e65f00'; ctx.beginPath(); ctx.ellipse(-6, -13, 6, 10, 0, 0, TAU); ctx.ellipse(6, -13, 6, 10, 0, 0, TAU); ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#2a1209';
+    ctx.beginPath(); ctx.moveTo(-7, -16); ctx.lineTo(-2.5, -16); ctx.lineTo(-4.8, -21); ctx.closePath(); ctx.moveTo(2.5, -16); ctx.lineTo(7, -16); ctx.lineTo(4.8, -21); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-7, -10); ctx.lineTo(-3.5, -7.5); ctx.lineTo(0, -10); ctx.lineTo(3.5, -7.5); ctx.lineTo(7, -10); ctx.lineTo(4, -5.5); ctx.lineTo(0, -8); ctx.lineTo(-4, -5.5); ctx.closePath(); ctx.fill();
+    rr(-1.5, -26, 3, 5, 1, '#3d7d2a');
+    ctx.globalAlpha = 0.28; ctx.fillStyle = '#e8dcff'; ctx.beginPath(); ctx.ellipse(0, -28, 26, 3.2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    var rc = Math.cos(t * 24 + seed) * 26;
+    ctx.strokeStyle = '#2a1a30'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(-rc, -28); ctx.lineTo(rc, -28); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ground rows of the round island, worked out once: row distance z, island edge at that row
+  var shoreR = [], shoreL = [];
+  (function () {
+    for (var z = LAND; z >= 20; z -= 1.5) {
+      var y = HOR + CAMH * F / z, hw = Math.sqrt(Math.max(0, LAND * LAND - z * z)) * F / z;
+      shoreR.push({ x: W / 2 + hw, y: y }); shoreL.push({ x: W / 2 - hw, y: y });
+    }
+  })();
+
+  function drawBackground() {
+    var g = ctx.createLinearGradient(0, 0, 0, HOR);
+    g.addColorStop(0, '#0b0516'); g.addColorStop(0.7, '#2a1245'); g.addColorStop(1, '#4a1f55');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, HOR);
+    var q, a;
+    for (q = 0; q < stars.length; q++) {
+      var s = stars[q]; a = norm(s.phi - yaw);
+      if (Math.abs(a) > 1.1) continue;
+      ctx.globalAlpha = 0.45 + 0.45 * Math.sin(t * 2 + s.ph);
+      ctx.fillStyle = '#fff'; ctx.fillRect(W / 2 + a * F, s.el * HOR, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+    a = norm(0.7 - yaw);
+    var mx = W / 2 + a * F;
+    if (Math.abs(a) < 1.2) {
+      ctx.beginPath(); ctx.arc(mx, 78, 28, 0, TAU); ctx.fillStyle = '#ffe9a8'; ctx.fill();
+      ctx.fillStyle = 'rgba(217,181,110,0.55)';
+      ctx.beginPath(); ctx.arc(mx - 8, 70, 6, 0, TAU); ctx.arc(mx + 10, 88, 4, 0, TAU); ctx.fill();
+    }
+    // sea
+    var wg = ctx.createLinearGradient(0, HOR, 0, H);
+    wg.addColorStop(0, '#3b6a9a'); wg.addColorStop(0.35, '#234a7a'); wg.addColorStop(1, '#0f2548');
+    ctx.fillStyle = wg; ctx.fillRect(0, HOR, W, H - HOR);
+    if (Math.abs(a) < 1.2) { var mg = ctx.createLinearGradient(0, HOR, 0, HOR + 90); mg.addColorStop(0, 'rgba(255,233,168,0.35)'); mg.addColorStop(1, 'rgba(255,233,168,0)'); ctx.fillStyle = mg; ctx.fillRect(mx - 16, HOR, 32, 90); }
+    ctx.strokeStyle = 'rgba(210,235,255,0.22)'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    for (q = 0; q < 16; q++) {
+      var wy = HOR + 5 + q * q * 1.5, len = 8 + q * 1.3, sp = 46 + q * 3, off = (t * (8 + q * 1.5) + q * 19) % sp;
+      for (var wx = -sp + off; wx < W + sp; wx += sp) { ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + len, wy); ctx.stroke(); }
+    }
+    // island
+    ctx.beginPath(); ctx.moveTo(shoreR[0].x, shoreR[0].y);
+    for (q = 1; q < shoreR.length; q++) ctx.lineTo(shoreR[q].x, shoreR[q].y);
+    ctx.lineTo(W + 700, H + 10); ctx.lineTo(-700, H + 10);
+    for (q = shoreL.length - 1; q >= 0; q--) ctx.lineTo(shoreL[q].x, shoreL[q].y);
+    ctx.closePath();
+    var lg = ctx.createLinearGradient(0, HOR + 100, 0, H);
+    lg.addColorStop(0, '#4a3066'); lg.addColorStop(0.5, '#2c1a44'); lg.addColorStop(1, '#1a0f2a');
+    ctx.fillStyle = lg; ctx.fill();
+    ctx.strokeStyle = '#e8c98a'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(shoreR[0].x, shoreR[0].y); for (q = 1; q < shoreR.length; q++) ctx.lineTo(shoreR[q].x, shoreR[q].y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(shoreL[0].x, shoreL[0].y); for (q = 1; q < shoreL.length; q++) ctx.lineTo(shoreL[q].x, shoreL[q].y); ctx.stroke();
+    var hz = ctx.createLinearGradient(0, HOR - 10, 0, HOR + 14);
+    hz.addColorStop(0, 'rgba(160,80,220,0)'); hz.addColorStop(0.5, 'rgba(180,110,230,0.3)'); hz.addColorStop(1, 'rgba(160,80,220,0)');
+    ctx.fillStyle = hz; ctx.fillRect(0, HOR - 10, W, 24);
+  }
+
+  function collectItems() {
+    var items = [], q, a, p;
+    for (q = 0; q < posts.length; q++) {
+      a = norm(posts[q].phi - yaw); p = proj(a, ARENA, 0);
+      if (p) items.push({ z: p.z, f: (function (p) { return function () {
+        ctx.strokeStyle = '#3b2a4d'; ctx.lineWidth = Math.max(1.5, 0.7 * p.sc);
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - 7 * p.sc); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y - 8 * p.sc, Math.max(2, 1.5 * p.sc), 0, TAU); ctx.fillStyle = '#ffb347'; ctx.fill();
+        ctx.globalAlpha = 0.18; ctx.beginPath(); ctx.arc(p.x, p.y - 8 * p.sc, Math.max(4, 3.2 * p.sc), 0, TAU); ctx.fillStyle = ORANGE; ctx.fill(); ctx.globalAlpha = 1;
+      }; })(p) });
+    }
+    for (q = 0; q < decor.length; q++) {
+      var dc = decor[q]; p = proj(norm(dc.phi - yaw), dc.d, 0);
+      if (!p) continue;
+      items.push({ z: p.z, f: (function (p, d) { return function () {
+        var u = p.sc * d.s;
+        ctx.save(); ctx.translate(p.x, p.y);
+        if (d.k === 0) { rr(-1.6 * u, -4.4 * u, 3.2 * u, 4.4 * u, 1.4 * u, '#4b3d62'); ctx.fillStyle = '#2a1f3c'; ctx.fillRect(-0.2 * u, -3.6 * u, 0.4 * u, 2 * u); ctx.fillRect(-0.9 * u, -2.7 * u, 1.8 * u, 0.4 * u); }
+        else if (d.k === 1) { ctx.fillStyle = '#d96a10'; ctx.beginPath(); ctx.ellipse(0, -1.1 * u, 1.9 * u, 1.4 * u, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#3d7d2a'; ctx.fillRect(-0.2 * u, -2.7 * u, 0.4 * u, 0.8 * u); }
+        else { ctx.strokeStyle = '#150d20'; ctx.lineWidth = Math.max(1, 0.5 * u); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -8 * u); ctx.moveTo(0, -4 * u); ctx.lineTo(-3 * u, -7 * u); ctx.moveTo(0, -5.5 * u); ctx.lineTo(2.6 * u, -8.5 * u); ctx.stroke(); }
+        ctx.restore();
+      }; })(p, dc) });
+    }
+    for (q = 0; q < enemies.length; q++) {
+      var e = enemies[q]; p = proj(norm(e.phi - yaw), e.d, 0);
+      if (!p) continue;
+      items.push({ z: p.z, f: (function (e, p) { return function () {
+        if (e.kind === 'ship') drawWarship(p, e.w, true, e.flash > 0, e.muz > 0, e.hp / e.max);
+        else drawTankFront(p, e.w, e.boss ? PAL_BOSS : PAL_EN, e.flash > 0, 0, e.muz > 0, e.hp / e.max);
+      }; })(e, p) });
+    }
+    for (q = 0; q < ftanks.length; q++) {
+      var ft = ftanks[q]; if (ft.dead) continue;
+      p = proj(norm(ft.phi - yaw), ft.d, 0);
+      if (p) items.push({ z: p.z, f: (function (ft, p) { return function () { drawTankFront(p, ft.w, PAL_FR, ft.flash > 0, 1, ft.muz > 0, ft.hp / ft.max); }; })(ft, p) });
+    }
+    for (q = 0; q < fships.length; q++) {
+      var fs = fships[q]; p = proj(norm(fs.phi - yaw), fs.d, 0);
+      if (p) items.push({ z: p.z, f: (function (p) { return function () { drawWarship(p, 34, false, false, false, 1); }; })(p) });
+    }
+    for (q = 0; q < helis.length; q++) {
+      var hl = helis[q], hp = wpos(hl); p = proj(norm(hp.phi - yaw), hp.d, hp.h);
+      if (p) items.push({ z: p.z, f: (function (p, s) { return function () { drawHeli(p, 15, s); }; })(p, q * 3) });
+    }
+    for (q = 0; q < airShips.length; q++) {
+      var as = airShips[q], ap = wpos(as); p = proj(norm(ap.phi - yaw), ap.d, ap.h);
+      as.vis = !!p;
+      if (p) {
+        as.ship.x = p.x; as.ship.y = p.y; as.ship.sc = Math.min(1.1, Math.max(0.25, 11 * p.sc / 68)); updateTails(as.ship, 0);
+        items.push({ z: p.z, f: (function (as) { return function () { drawShip(as.ship); }; })(as) });
+      }
+    }
+    for (q = 0; q < shells.length; q++) {
+      var s = shells[q]; p = proj(norm(s.phi - yaw), s.d, shellH(s));
+      if (p) items.push({ z: p.z, f: (function (p) { return function () {
+        var r = Math.max(3, 1.6 * p.sc);
+        ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(p.x, p.y, r * 2, 0, TAU); ctx.fillStyle = '#ff3b3b'; ctx.fill(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fillStyle = '#ff4f4f'; ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x - r * 0.25, p.y - r * 0.25, r * 0.45, 0, TAU); ctx.fillStyle = '#ffe0e0'; ctx.fill();
+      }; })(p) });
+    }
+    for (q = 0; q < rockets.length; q++) {
+      var rk = rockets[q], prog = (rk.d - 6) / 54; p = proj(norm(rk.phi - yaw), rk.d, 2 + Math.sin(PI * prog) * 16);
+      if (p) items.push({ z: p.z, f: (function (p) { return function () {
+        var sc = Math.min(3, 7 * p.sc / 26);
+        ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.arc(p.x, p.y, 16 * sc, 0, TAU); ctx.fillStyle = CANDY; ctx.fill(); ctx.globalAlpha = 1;
+        drawPumpkin(p.x, p.y, sc);
+      }; })(p) });
+    }
+    for (q = 0; q < blasts.length; q++) {
+      var b = blasts[q]; p = proj(norm(b.phi - yaw), b.d, 0);
+      if (!p) continue;
+      items.push({ z: p.z, f: (function (b, p) { return function () {
+        var pr = 1 - b.life / b.max, R = b.R * p.sc * (0.45 + pr * 0.75), cy = p.y - R * 0.55;
+        var gr = ctx.createRadialGradient(p.x, cy, 0, p.x, cy, R);
+        gr.addColorStop(0, 'rgba(255,255,230,' + (1 - pr) + ')'); gr.addColorStop(0.45, 'rgba(255,160,40,' + (0.85 * (1 - pr)) + ')'); gr.addColorStop(1, 'rgba(122,44,255,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, cy, R, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,230,180,' + (1 - pr) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y - 2, R * 1.15, R * 0.3, 0, 0, TAU); ctx.stroke();
+      }; })(b, p) });
+    }
+    items.sort(function (x, y) { return y.z - x.z; });
+    return items;
+  }
+
+  function drawCockpit() {
+    ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, 556); ctx.quadraticCurveTo(W / 2, 520, W, 556); ctx.lineTo(W, H); ctx.closePath();
+    ctx.fillStyle = '#1c0f1a'; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = ORANGE; ctx.stroke();
+    var q, side;
+    for (q = 0; q < 7; q++) { var sx = 30 + q * 50; stud(sx, 566 - 22 * Math.sin(PI * sx / W), 3.2, ORANGE_D); }
+    for (side = 0; side < 2; side++) {
+      var m = MUZ[side], bx = side ? 306 : 54;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#2a1a30'; ctx.lineWidth = 16; ctx.beginPath(); ctx.moveTo(bx, 600); ctx.lineTo(m.x, m.y); ctx.stroke();
+      ctx.strokeStyle = '#5a3f70'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(bx, 600); ctx.lineTo(m.x, m.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(m.x, m.y, 6, 0, TAU); ctx.fillStyle = '#0c0710'; ctx.fill();
+      rr(bx - 26, 580, 52, 52, 8, ORANGE); stud(bx - 10, 594, 4, ORANGE); stud(bx + 10, 594, 4, ORANGE); stud(bx - 10, 612, 4, ORANGE); stud(bx + 10, 612, 4, ORANGE);
+      if (muz[side] > 0) {
+        var gl = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 26);
+        gl.addColorStop(0, 'rgba(255,240,170,0.95)'); gl.addColorStop(1, 'rgba(255,140,30,0)');
+        ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(m.x, m.y, 26, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, 0); ctx.lineTo(W, 14); ctx.quadraticCurveTo(W / 2, 28, 0, 14); ctx.closePath();
+    ctx.fillStyle = '#1c0f1a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = ORANGE; ctx.stroke();
+    for (var k = 0; k < 2; k++) {
+      var ch = ptails[k];
+      for (q = ch.length - 1; q >= 1; q--) {
+        ctx.beginPath(); ctx.moveTo(ch[q - 1].x, ch[q - 1].y); ctx.lineTo(ch[q].x, ch[q].y);
+        ctx.lineCap = 'round'; ctx.lineWidth = 9 - q * 0.8; ctx.strokeStyle = q % 2 ? PURPLE : '#9a5cff'; ctx.stroke();
+      }
+      var e = ch[ch.length - 1]; ctx.beginPath(); ctx.arc(e.x, e.y + 2, 3.6, 0, TAU); ctx.fillStyle = '#c9a6ff'; ctx.fill();
+      stud(ANCH[k].x, ANCH[k].y - 2, 5, PURPLE);
+    }
+  }
+
+  function drawRadar() {
+    var cx = 308, cy = 70, R = 42, q, a, dd, pp;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fillStyle = 'rgba(22,51,92,0.85)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, R * LAND / ARENA, 0, TAU); ctx.fillStyle = 'rgba(48,30,70,0.95)'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,122,26,0.85)'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -PI / 2 - 0.7, -PI / 2 + 0.7); ctx.closePath(); ctx.fillStyle = 'rgba(255,217,61,0.16)'; ctx.fill();
+    function dot(o, r, color) {
+      var p = wpos(o); a = norm(p.phi - yaw); dd = Math.min(1, p.d / ARENA) * (R - 3);
+      ctx.beginPath(); ctx.arc(cx + Math.sin(a) * dd, cy - Math.cos(a) * dd, r, 0, TAU); ctx.fillStyle = color; ctx.fill();
+    }
+    for (q = 0; q < ftanks.length; q++) if (!ftanks[q].dead) dot(ftanks[q], 2.6, '#ffb347');
+    for (q = 0; q < fships.length; q++) dot(fships[q], 3, '#ffb347');
+    for (q = 0; q < helis.length; q++) dot(helis[q], 2.4, '#e8dcff');
+    for (q = 0; q < airShips.length; q++) dot(airShips[q], 2.4, airShips[q].color);
+    for (q = 0; q < enemies.length; q++) dot(enemies[q], enemies[q].boss || enemies[q].kind === 'ship' ? 4 : 2.8, enemies[q].kind === 'ship' ? '#ff9a7d' : '#9bff7d');
+    for (q = 0; q < shells.length; q++) dot(shells[q], 1.6, '#ff4f4f');
+    ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill();
+  }
+
+  function drawHud() {
+    text(String(score), 16, 44, 28, '#fff', 'left', '#120a1f');
+    text('Best ' + best, 16, 68, 15, '#c9a6ff', 'left', '#120a1f');
+    for (var q = 0; q < HULL_MAX; q++) { ctx.globalAlpha = q < hull ? 1 : 0.2; drawPumpkin(24 + q * 24, 98, 0.7); }
+    ctx.globalAlpha = 1;
+    text('Wave ' + wave, 308, 126, 18, CANDY, 'center', '#120a1f');
+    drawRadar();
+    var cc = aimOn ? '#ff5a3d' : '#ffe9a8';
+    ctx.strokeStyle = cc; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(W / 2, CROSS_Y, 13, 0, TAU);
+    ctx.moveTo(W / 2 - 22, CROSS_Y); ctx.lineTo(W / 2 - 8, CROSS_Y); ctx.moveTo(W / 2 + 8, CROSS_Y); ctx.lineTo(W / 2 + 22, CROSS_Y);
+    ctx.moveTo(W / 2, CROSS_Y - 22); ctx.lineTo(W / 2, CROSS_Y - 8); ctx.moveTo(W / 2, CROSS_Y + 8); ctx.lineTo(W / 2, CROSS_Y + 22); ctx.stroke();
+    var ready = nukes >= 1;
+    ctx.beginPath(); ctx.arc(BTN.x, BTN.y, BTN.r, 0, TAU); ctx.fillStyle = ready ? ORANGE : '#4a3a5c'; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = noNuke > 0 ? '#ff4040' : '#3a1170'; ctx.stroke();
+    drawPumpkin(BTN.x, BTN.y - 6, 1.0);
+    text('NUKE', BTN.x, BTN.y + BTN.r - 7, 14, '#ffd93d', 'center', '#120a1f');
+    for (q = 0; q < 3; q++) {
+      ctx.beginPath(); ctx.arc(BTN.x - 14 + q * 14, BTN.y - BTN.r - 12, 5, 0, TAU);
+      ctx.fillStyle = nukes >= q + 1 ? ORANGE : 'rgba(255,255,255,0.18)'; ctx.fill();
+      ctx.strokeStyle = '#120a1f'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) ctx.translate(rnd(-5, 5) * Math.min(1, shake * 2), rnd(-5, 5) * Math.min(1, shake * 2));
+    drawBackground();
+    var items = collectItems(), q;
+    for (q = 0; q < items.length; q++) items[q].f();
+
+    for (q = 0; q < gbeams.length; q++) {
+      var gb = gbeams[q], pa = wpos(gb.a), pb = wpos(gb.b);
+      var sa = proj(norm(pa.phi - yaw), pa.d, pa.h), sb = proj(norm(pb.phi - yaw), pb.d, pb.h);
+      if (sa && sb) {
+        ctx.strokeStyle = gb.c; ctx.lineWidth = gb.w; ctx.lineCap = 'round'; ctx.globalAlpha = Math.min(1, gb.life / 0.1);
+        ctx.beginPath(); ctx.moveTo(sa.x, sa.y - 4); ctx.lineTo(sb.x, sb.y - 4); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    }
+    for (q = 0; q < tracers.length; q++) {
+      var tr = tracers[q]; ctx.globalAlpha = tr.life / 0.1; ctx.strokeStyle = CANDY; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    for (q = 0; q < parts.length; q++) {
+      var pt = parts[q]; ctx.globalAlpha = Math.max(0, pt.life / pt.max); ctx.fillStyle = pt.c;
+      ctx.fillRect(pt.x - 2.5, pt.y - 2.5, 5, 5);
+    }
+    ctx.globalAlpha = 1;
+    for (q = 0; q < pops.length; q++) { ctx.globalAlpha = Math.min(1, pops[q].life * 2); text(pops[q].text, pops[q].x, pops[q].y, pops[q].big ? 46 : 20, pops[q].c, 'center', '#120a1f'); }
+    ctx.globalAlpha = 1;
+
+    drawCockpit();
+    if (state === 'play') drawHud();
+    if (hurt > 0) {
+      var hv = ctx.createRadialGradient(W / 2, H / 2, 120, W / 2, H / 2, 420);
+      hv.addColorStop(0, 'rgba(255,40,40,0)'); hv.addColorStop(1, 'rgba(255,40,40,' + Math.min(0.7, hurt * 1.4) + ')');
+      ctx.fillStyle = hv; ctx.fillRect(-10, -10, W + 20, H + 20);
+    }
+    if (flash > 0) { ctx.fillStyle = 'rgba(255,240,210,' + Math.min(0.6, flash) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
+
+    if (state === 'title') {
+      ctx.fillStyle = 'rgba(13,6,24,0.5)'; ctx.fillRect(0, 0, W, H);
+      text('HALLOWEEN', W / 2, 86, 58, ORANGE, 'center', '#3a1170');
+      text('SHIP', W / 2, 144, 76, '#c9a6ff', 'center', '#3a1170');
+      text('Fly over the island battle!', W / 2, 198, 22, '#ffe9a8');
+      text('Hold and drag to turn and shoot.', W / 2, 352, 16, '#e8dcff');
+      text('Shoot the red shells out of the air.', W / 2, 376, 16, '#e8dcff');
+      text('Tap NUKE for a giant pumpkin blast.', W / 2, 400, 16, '#e8dcff');
+      text('Pumpkin tanks, helicopters, warships', W / 2, 424, 16, '#e8dcff');
+      text('and friend ships fight on your side.', W / 2, 446, 16, '#e8dcff');
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 4); text('Tap to start', W / 2, 496, 34, CANDY, 'center', '#120a1f'); ctx.globalAlpha = 1;
+      if (best > 0) text('Best ' + best, W / 2, 232, 20, '#c9a6ff');
+    }
+    if (state === 'over') {
+      ctx.fillStyle = 'rgba(13,6,24,0.68)'; ctx.fillRect(0, 0, W, H);
+      text('Ship down!', W / 2, 170, 64, ORANGE, 'center', '#3a1170');
+      text('Score ' + score, W / 2, 260, 40, '#fff', 'center', '#120a1f');
+      text('Reached wave ' + wave, W / 2, 302, 22, '#e8dcff');
+      text(newBest ? 'New best score!' : 'Best ' + best, W / 2, 338, 24, newBest ? CANDY : '#c9a6ff');
+      if (over_t > 0.7) { ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 4); text('Tap to fly again', W / 2, 430, 30, CANDY, 'center', '#120a1f'); ctx.globalAlpha = 1; }
+    }
+    ctx.restore();
+  }
+
+  var last = performance.now();
+  function loop(now) {
+    var dt = Math.min((now - last) / 1000, 0.05) || 0.016; last = now;
+    update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  if (document.fonts && document.fonts.load) { document.fonts.load('40px Chewy').catch(function () {}); }
+  requestAnimationFrame(loop);
+})();
+</script>
+
+</body></html>
