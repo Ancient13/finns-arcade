@@ -17,12 +17,13 @@ button{font:700 18px system-ui;border:0;border-radius:14px;background:#ffc85c;co
 #pad button:active{background:#c4813b}
 #u{grid-column:2}#l{grid-column:1;grid-row:2}#d{grid-column:2;grid-row:2}#r{grid-column:3;grid-row:2}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="hud"><span id="s">⭐ 0</span><span id="lv">Level 1</span><span id="li">🍞🍞🍞</span><span id="b">🏆 0</span></div>
 <div id="wrap"><canvas id="c"></canvas>
 <div id="msg"><h1 id="t">🍞 Bread Man</h1><p id="p">Eat every crumb. Don't get eaten!<br>Each level adds one more kid.<br>🌶️ Chili butter makes the kids run — then bump them.<br><br>Swipe, use the arrows or a keyboard.</p><button id="who">Hero: 🍞 Bread</button><button id="go">Play</button></div></div>
 <div id="pad"><button id="u">▲</button><button id="l">◀</button><button id="d">▼</button><button id="r">▶</button></div>
+<script src="leaderboard.js"></script>
 <script>
 const MAP=["#############","#o....#....o#","#.###.#.###.#","#...........#","###.#.#.#.###","#...#...#...#","#.####.####.#","......K......","#.##.###.##.#","#....###....#","##.#.....#.##","#..#.###.#..#","#.##.###.##.#","#.....P.....#","#.###.#.###.#","#o....#....o#","#############"];
 const W=13,H=17,$=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
@@ -88,4 +89,32 @@ if(state==='play'&&wait>0){g.font='800 '+T+'px system-ui';g.textAlign='center';g
 let last=0;
 function loop(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;time+=dt;if(state==='play')update(dt);pops=pops.filter(p=>(p.t-=dt)>0);draw();requestAnimationFrame(loop)}
 resize();fill();reset();hud();requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "bread-man",
+  title: "Bread Man 🍞",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

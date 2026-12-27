@@ -5,11 +5,12 @@
 .card{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:14px;padding:0 20px 9vh;text-align:center}
 h1{margin:0;font:italic 900 58px system-ui;letter-spacing:2px;text-shadow:0 4px 0 #2a63d8,0 8px 20px #000}button{font:800 22px system-ui;color:#fff;border:0;border-radius:16px;padding:15px 44px;background:#2a63d8;box-shadow:0 5px 0 #173a86}
 #call{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#2f9a3a;box-shadow:0 5px 0 #1a5f22;white-space:nowrap;z-index:2}#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}</style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="hp"><i id="bar"></i></div><div id="info"></div><div id="msg"></div><div id="flash"></div>
 <button id="call">💚 Call Life Bot</button>
 <div class="card" id="start"><h1>SKYBOLT</h1><div>Evil bots took Life Bot! Hold and drag to walk. Find the key to save her, beat 5 bosses in 5 stages, then walk home!</div><button id="go">▶ Play</button></div>
+<script src="leaderboard.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),V=THREE.Vector3,R=Math.random,rnd=(a,b)=>a+R()*(b-a);
@@ -226,4 +227,32 @@ $('go').onclick=()=>{$('start').style.display='none';reset()};
 let last=null;addEventListener('pointerdown',e=>last=[e.clientX,e.clientY]);addEventListener('pointerup',()=>last=null);addEventListener('pointercancel',()=>last=null);
 addEventListener('pointermove',e=>{if(!last||state!='fly')return;const s=60/Math.min(innerWidth,innerHeight);tx=Math.max(-20,Math.min(20,tx+(e.clientX-last[0])*s));ty=Math.max(4,Math.min(32,ty-(e.clientY-last[1])*s));last=[e.clientX,e.clientY]});
 let prev=performance.now();function loop(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;if(state=='menu'||state=='win'){t+=0;sky.userData.pose('walk');sky.position.set(0,4,4);sky.rotation.set(0,-Math.PI/2+Math.sin(now/1500)*.4,0)}update(dt);if(state=='menu'||state=='win'){cam.position.set(0,14,27);cam.lookAt(0,11,0)}ren.render(scene,cam);requestAnimationFrame(loop)}requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "skybolt",
+  title: "Skybolt",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

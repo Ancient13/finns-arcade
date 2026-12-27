@@ -62,7 +62,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 </style>
 </head>
 <body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="app">
   <div id="hud">
@@ -73,6 +73,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
   <div id="stage"><canvas id="cv"></canvas><div id="banner"></div></div>
   <div id="dock"></div>
 </div>
+<script src="leaderboard.js"></script>
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
@@ -639,6 +640,34 @@ function drawGround(F,w){
   bird(o.bx,o.by,u,mode,g);
   if(g>5.2){cx.globalAlpha=clamp((g-5.2)/.6,0,1);txt('A harmless meteor shower',W/2,H*.1,Math.min(20,W*.05),'#ffe08a');cx.globalAlpha=1;}
 }
+</script>
+<script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "planet-killer",
+  title: "Planet Killer: Launch the Penetrators",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
 </script>
 </body>
 </html>

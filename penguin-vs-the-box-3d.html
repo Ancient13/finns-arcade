@@ -5,9 +5,10 @@ canvas{display:block}div{box-sizing:border-box}.o{position:fixed;text-shadow:0 2
 #msg{left:0;right:0;top:12%;text-align:center;padding:0 16px}#msg b{display:block;font-size:36px;color:#ffe25a;margin-bottom:8px}
 #joy{left:20px;bottom:28px;width:130px;height:130px;border-radius:50%;background:#0b2a4588;border:3px solid #fff8}#knob{position:absolute;left:37px;top:37px;width:50px;height:50px;border-radius:50%;background:#fff}
 #btn{right:20px;bottom:40px;width:120px;height:110px;border-radius:30px;background:#f58a36;display:flex;align-items:center;justify-content:center;font-size:26px}</style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div class="o" id="tl"></div><div class="o" id="tr"></div><div class="o" id="msg"></div><div class="o" id="joy"><div id="knob"></div></div><div class="o" id="btn">JUMP</div>
+<script src="leaderboard.js"></script>
 <script type="module">
 import*as T from'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=i=>document.getElementById(i);
@@ -100,4 +101,32 @@ const h={title:'<b>PENGUIN vs THE BOX 3D</b>Get all the fish before time runs ou
 if(h!==shown)$('msg').innerHTML=shown=h}
 let last=performance.now();R.setAnimationLoop(n=>{const dt=Math.min(.05,(n-last)/1000);last=n;if(dt>0)step(dt);hud();R.render(sc,cam)});
 window.dbg={start,feed,act,step,P,PL,fish,set left(v){left=v},get s(){return[state,level,fed,eaten]},got(){fish.forEach(f=>f.got=1)}};
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "penguin-vs-the-box-3d",
+  title: "Penguin vs the Box 3D",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

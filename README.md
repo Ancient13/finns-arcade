@@ -3,13 +3,8 @@
 A personal game collection PWA — plays like an app, no App Store needed!
 
 ## Games included
-- 🎁 Puppet Shooter
-- ☠️ Nightmare Shooter  
-- 🦊 Mangle vs Stitchwraith
-- 🍎 Apple Man Shooter
-- 🧁 Mr. Cupcake 3D
-- 🧸 Helpy Run!
-- 🍏 Apple Catch
+The home page contains the current catalogue of games, including the latest additions.
+Each game has its own page and shared high-score leaderboard.
 
 ## How to publish (GitHub Pages)
 

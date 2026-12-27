@@ -25,11 +25,12 @@ button:disabled{opacity:.45}.egg{font-size:80px}.big{font-size:40px;line-height:
 #travel{position:absolute;bottom:8px;left:8px;font-size:16px;padding:10px 14px;border:3px solid #c4813b}
 #collect{position:absolute;bottom:8px;right:8px;white-space:nowrap;font-size:16px;padding:10px 18px;border:3px solid #c4813b}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="top"><span id="money"></span><span><button id="book">📖 Collection</button> <button id="sing">🎵</button> <button id="reset">↺</button></span></div>
 <div id="wrap"><canvas id="c"></canvas><button id="travel"></button><button id="collect"></button><div id="hint"></div></div><div id="sheet"></div>
 <div id="shop"></div>
+<script src="leaderboard.js"></script>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d'),TAU=Math.PI*2;
 const W=[{n:'Baguette Blade',i:'🥖',cost:150},{n:'Butter Hammer',i:'🔨',cost:500},{n:'Pretzel Bow',i:'🥨',cost:1000}];
@@ -541,4 +542,32 @@ function loop(now){const dt=Math.min(.1,(now-last)/1000||0);last=now;time+=dt;co
  pops=pops.filter(p=>(p.t-=dt)>0);for(const p of pops){g.font='800 18px system-ui';g.textAlign='center';g.fillStyle='#4a2408';g.fillText(p.s,p.x,p.y-(1-p.t)*30)}
  requestAnimationFrame(loop)}
 resize();hud();hint();requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "bread-island",
+  title: "Bread Island",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

@@ -10,13 +10,14 @@ h1{margin:0 0 10px;font-size:30px}p{max-width:420px;line-height:1.5;margin:6px 0
 button{font:bold 18px Arial;padding:14px 28px;margin:8px;border:0;border-radius:8px;background:#ffd84a;color:#111}
 button.alt{background:#333a4d;color:#fff}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <canvas id="c"></canvas>
 <div id="menu"><h1 id="h">Finn's Night Watch</h1>
 <p id="t">You are Ned. There are no doors. <b>Hold</b> on the left, middle or right to shine your flashlight and drive the animals back. Survive until 6 AM.</p>
 <p id="s">Ages 10+. Has sudden loud jump scares.</p>
 <button id="go">Start Night 1</button><button id="re" class="alt" hidden>Back to Night 1</button><div id="one"><p>Play one jump scare:</p></div></div>
+<script src="leaderboard.js"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 let W,H,night=1,state='menu',time,batt,lane=-1,mons,scare,scareT,last=0,audio;
@@ -335,4 +336,32 @@ function loop(t){
  requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "night-watch-flashlight",
+  title: "Finn's Night Watch: Flashlight",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

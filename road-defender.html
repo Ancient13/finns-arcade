@@ -11,13 +11,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #bar button[hidden]{display:none}
 #home{right:66px!important}#save{right:122px!important}#home,#save,#snd{position:fixed;top:calc(76px + env(safe-area-inset-top));right:10px;font-size:24px;background:#fffc;border:0;border-radius:50%;width:46px;height:46px}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <canvas id="c" aria-label="Road Defender game"></canvas>
 <button id="home" aria-label="Back to vehicle menu">🏠</button>
 <button id="save" aria-label="Save campaign" hidden>💾</button>
 <div id="bar"><button id="abil" hidden></button><button id="nk" hidden></button><button id="ult" hidden></button></div>
 <button id="snd" aria-label="Sound on or off">🔊</button>
+<script src="leaderboard.js"></script>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d');
 let W,H,k,ox,oy,L,R,T,B;
@@ -874,4 +875,32 @@ buttons=()=>{rr(270,296,290,48,18,camp?'#8b35d6':'#3b414c');txt('🟣 CAMPAIGN: 
 let last=performance.now();
 function loop(now){const dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();{const live=state==='play'&&pd<0&&mt>=MT_END,m=live&&isMech();button(bAb,live&&nuke>0&&!m,...ABIL[mode],cd.a);if(m)button(bNk,true,'☢️ NUKE','#2f8f2f',cd.n);else button(bNk,live&&nuke===Infinity&&!mechMode(),...(ABIL2[mode]||['','']),cd.n);button(bUl,m,'💥 ULTRA NUKE','#c2261b',cd.u)}saveBtn.hidden=!(camp&&state==='play'&&pd<0);artBtn.hidden=state!=='title';requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "road-defender",
+  title: "Road Defender",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

@@ -22,13 +22,14 @@ button:disabled{opacity:.4}
 </style>
 </head>
 <body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="x">+</div><div id="wet"></div>
 <div id="top"><div id="info"></div><div id="say"></div><div id="safe"></div></div>
 <div id="menu"><button id="go">🌊 Send wave</button><button id="mega">🌊 10,000!</button></div>
 <div id="pad"><div id="knob"></div></div>
 <div id="acts"><button id="mat"></button><button id="up">🛖 Roof</button><button id="del">⛏️ Break</button><button id="put">🧱 Place</button></div>
+<script src="leaderboard.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -239,6 +240,34 @@ press('mat',()=>{const k=Object.keys(M);tool=k[(k.indexOf(tool)+1)%3];ui()});
 $('go').onclick=()=>phase==='build'?send():newRound(false);
 $('mega').onclick=()=>newRound(true);
 newRound(false);requestAnimationFrame(frame);
+</script>
+<script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "hide-from-the-wave",
+  title: "First Person: Survive the Wave 🌊",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
 </script>
 </body>
 </html>

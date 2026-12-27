@@ -3,8 +3,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><title>Creepy Hotel Skeletor 2 - The Movie</title>
 <style>html,body{margin:0;background:#000;height:100%;overflow:hidden}canvas{position:absolute;inset:0;margin:auto;display:block;cursor:pointer}</style></head>
 <body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 <canvas id="c"></canvas>
+<script src="leaderboard.js"></script>
 <script>
 const W=960,H=620,C=document.getElementById('c');let ctx=C.getContext('2d');C.width=W;C.height=H;
 function resize(){const s=Math.min(innerWidth/W,innerHeight/H);C.style.width=W*s+'px';C.style.height=H*s+'px';}
@@ -401,4 +402,32 @@ function loop(){requestAnimationFrame(loop);const n=Date.now();let dt=(n-last)/1
   ctx.save();scenes[sc].draw(st);ctx.restore();}
 C.addEventListener('click',()=>{initAudio();if(!started){started=true;go(0);return;}if(sc===scenes.length-1){go(0);return;}if(st>.8)go(sc+1);});
 loop();
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "creepy-hotel-2-movie",
+  title: "Creepy Hotel Skeletor 2 - The Movie",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

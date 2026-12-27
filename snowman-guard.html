@@ -9,10 +9,11 @@ canvas{display:block;max-width:100vw}
 #btns{display:flex;gap:10px;padding:8px}
 button{font-size:28px;font-weight:700;border:0;border-radius:18px;padding:12px 0;width:104px;background:#fff;color:#1d2b3a;touch-action:none}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="wrap"><canvas id="c" width="400" height="560"></canvas>
 <div id="btns"><button id="l" aria-label="Left">⬅️</button><button id="t" aria-label="Throw">❄️</button><button id="r" aria-label="Right">➡️</button></div></div>
+<script src="leaderboard.js"></script>
 <script>
 var c=document.getElementById('c'),g=c.getContext('2d');
 var W=400,H=560,GY=490,SX=75;
@@ -100,4 +101,32 @@ function draw(){
 var last=0,acc=0;
 function loop(t){acc+=Math.min(100,t-last);last=t;while(acc>=16.6){if(state==='play')update();acc-=16.6;}draw();requestAnimationFrame(loop);}
 requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "snowman-guard",
+  title: "Snowman Guard",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

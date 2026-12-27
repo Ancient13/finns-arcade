@@ -4,14 +4,15 @@
 <title>Serpent Guard</title>
 <style>html,body{margin:0;height:100%;background:#14110d;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif}canvas{display:block;width:100vw;height:100vh;touch-action:none}</style>
 </head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 <canvas id="c"></canvas>
+<script src="leaderboard.js"></script>
 <script>
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H;function rs(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',rs);rs();
 const R=Math.random,PI=Math.PI,TAU=PI*2;
-let sp,sp2=0,wave=0,st='menu',hp,score,best=0,ring,tgt,en,parts,t,spawn,pulse,pr,over;
+let sp=null,sp2=0,wave=0,st='menu',hp=10,score=0,best=0,ring=-PI/2,tgt=-PI/2,en=[],parts=[],t=0,spawn=0,pulse=0,pr=0,over=false;
 const RR=64,GAP=1.7; // open arc (rad) where the ring has NO shield... shield arc = TAU-GAP? no: shield arc is 1.7 rad wide
 function newSerpent(){wave++;const m=24+wave*8;sp={segs:[],ang:R()*TAU,hp:m,max:m,tx:W/2,ty:H/2,spit:2,hit:0,cool:0,gone:0};const a=R()*TAU,d=Math.hypot(W,H)/2+40;for(let i=0;i<9;i++)sp.segs.push({x:W/2+Math.cos(a)*(d+i*26),y:H/2+Math.sin(a)*(d+i*26),r:i===0?20:i===8?13:16,cd:0});sp.ang=a+PI;pick()}
 function pick(){const a=R()*TAU,d=130+R()*Math.min(W,H)*0.3;sp.tx=W/2+Math.cos(a)*d;sp.ty=H/2+Math.sin(a)*d}
@@ -115,4 +116,32 @@ function draw(){
 }
 let last=performance.now();
 (function loop(n){const dt=Math.min(.033,(n-last)/1000);last=n;if(st==='play')step(dt);draw();requestAnimationFrame(loop)})(last);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "serpent-guard",
+  title: "Serpent Guard",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

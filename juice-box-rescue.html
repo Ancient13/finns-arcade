@@ -9,10 +9,11 @@ canvas{display:block;width:100%;height:100%}
 .b{position:fixed;bottom:24px;width:74px;height:74px;border-radius:50%;border:0;background:#fff9;font-size:34px;touch-action:none;-webkit-touch-callout:none}
 #l{left:16px}#r{left:104px}#j{right:16px;width:92px;height:92px}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <canvas id="c"></canvas>
 <button class="b" id="l" aria-label="Left">⬅️</button><button class="b" id="r" aria-label="Right">➡️</button><button class="b" id="j" aria-label="Jump">⬆️</button>
+<script src="leaderboard.js"></script>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d');
 let W,H,S;function size(){const d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;S=c.height/600;W=c.width/S;H=600;}
@@ -66,4 +67,32 @@ document.getElementById('j').onpointerdown=e=>{e.preventDefault();jump()};
 addEventListener('keydown',e=>{if(e.key==='ArrowLeft')k.l=1;if(e.key==='ArrowRight')k.r=1;if((e.key===' '||e.key==='ArrowUp')&&!e.repeat){e.preventDefault();jump()}});
 addEventListener('keyup',e=>{if(e.key==='ArrowLeft')k.l=0;if(e.key==='ArrowRight')k.r=0});
 let last=0,acc=0;function loop(n){acc+=Math.min(100,n-last);last=n;while(acc>16.6){step();acc-=16.6}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "juice-box-rescue",
+  title: "Juice Box Rescue",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

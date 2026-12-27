@@ -11,11 +11,12 @@ button{flex:1;font:700 18px system-ui;padding:18px 0;border:0;border-radius:14px
 #msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#0009;padding:20px}
 #msg button{flex:none;padding:14px 40px;background:#d9480f}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="wrap"><canvas id="c"></canvas>
 <div id="msg"><h1 id="h">Monster Mogg Smash</h1><p id="p">You are Mogg, a giant monster. Smash buildings, stomp tanks and swat helicopters.<br>ROAR when the purple bar is full.<br>Score 1500 and the Robot Boss shows up!</p><button id="go">Play</button></div></div>
 <div id="pad"><button id="left">◀</button><button id="right">▶</button><button id="smash">SMASH</button><button id="roar">ROAR</button></div>
+<script src="leaderboard.js"></script>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),$=id=>document.getElementById(id);
 let boss,nextBoss,wins,banner,W=400,H=400,S=1;
@@ -115,4 +116,32 @@ addEventListener('keydown',e=>{if(map[e.key])keys[map[e.key]]=1;if(e.key==' '){e
 addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=0});
 $('go').onclick=()=>{size();reset();run=true;$('msg').style.display='none';$('go').blur()};
 size();reset();requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "monster-mogg-smash",
+  title: "Monster Mogg Smash",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

@@ -16,7 +16,7 @@ canvas{display:block;position:fixed;inset:0}
 .screen button{font-size:22px;padding:12px 34px;border-radius:30px;border:0;background:#c62828;color:#fff}
 .hide{display:none}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <canvas id="c"></canvas>
 <div id="hud"><span id="keys"></span><div id="bat"><div id="fill"></div></div></div>
@@ -25,6 +25,7 @@ canvas{display:block;position:fixed;inset:0}
 <div class="screen" id="screen"><div class="big" id="icon">👻</div><h1 id="title">Ghost in the Dark</h1>
 <p id="text">Find 3 🗝️ and escape through the 🚪.<br><br>Drag to walk. Shine your 🔦 on the ghost to freeze it. Hold the light on it to chase it away.<br><br>Grab 🔋 before your torch dies.</p>
 <button id="go">Start</button></div>
+<script src="leaderboard.js"></script>
 <script>
 const W=17,H=23,T=48,$=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d'),dk=document.createElement('canvas'),d=dk.getContext('2d');
 let vw,vh,map,me,gh,items,keys,bat,on,playing=false,last,beat=0,msgT=0,joy=null,held={},ac;
@@ -90,4 +91,32 @@ addEventListener('pointermove',e=>{if(joy&&e.pointerId===joy.id){joy.x=e.clientX
 for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(joy&&e.pointerId===joy.id)joy=null});
 addEventListener('keydown',e=>{const k=e.key.length>1?e.key:e.key.toLowerCase();if(k===' '){e.preventDefault();if(!e.repeat)toggle()}else held[k]=true});
 addEventListener('keyup',e=>{held[e.key.length>1?e.key:e.key.toLowerCase()]=false});
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "ghost-in-the-dark",
+  title: "Ghost in the Dark",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

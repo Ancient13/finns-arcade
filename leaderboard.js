@@ -130,7 +130,8 @@ const HS = {
   /** Auto-inject a fixed in-game Home button when the DOM is ready. */
   _injectHomeBtn() {
     const inject = () => {
-      if (document.getElementById('_hs_home_btn')) return;
+      if (document.getElementById('_hs_home_btn') ||
+          document.querySelector('a[href="index.html"], a[href="./index.html"]')) return;
       const btn = document.createElement('button');
       btn.id = '_hs_home_btn';
       btn.textContent = '🏠';
@@ -152,6 +153,165 @@ const HS = {
     };
     if (document.body) inject();
     else document.addEventListener('DOMContentLoaded', inject);
+  },
+
+  /** Shows this game's shared high scores. */
+  showLeaderboard(key, title) {
+    const old = document.getElementById('_hs_board_overlay');
+    if (old) old.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = '_hs_board_overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', `${title} leaderboard`);
+    overlay.setAttribute('style',
+      'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.9);' +
+      'display:flex;align-items:center;justify-content:center;padding:18px;'
+    );
+
+    const panel = document.createElement('div');
+    panel.setAttribute('style',
+      'width:min(100%,420px);max-height:90vh;overflow:auto;padding:20px;' +
+      'border:2px solid #ffd700;border-radius:16px;background:#111;color:#fff;' +
+      'font-family:system-ui,sans-serif;text-align:center;'
+    );
+    const heading = document.createElement('h2');
+    heading.textContent = `${title} — High Scores`;
+    const rows = document.createElement('div');
+    rows.innerHTML = this.tableHTML(key, '#ffd700', null);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.setAttribute('style',
+      'margin-top:12px;padding:8px 22px;border:1px solid #777;border-radius:24px;' +
+      'background:#222;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer;'
+    );
+    close.addEventListener('click', () => overlay.remove());
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) overlay.remove();
+    });
+    panel.append(heading, rows, close);
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    this._cloudPull().then(() => {
+      if (rows.isConnected) rows.innerHTML = this.tableHTML(key, '#ffd700', null);
+    });
+  },
+
+  /** Adds a leaderboard button and connects common game-over flows. */
+  attachGame({ key, title, getScore }) {
+    if (!key || !title || !document.body) return;
+
+    if (!document.getElementById('_hs_game_board_btn')) {
+      const btn = document.createElement('button');
+      btn.id = '_hs_game_board_btn';
+      btn.type = 'button';
+      btn.textContent = '🏆 Scores';
+      btn.setAttribute('aria-label', `${title} leaderboard`);
+      btn.setAttribute('style',
+        'position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);right:10px;' +
+        'z-index:999;min-height:38px;padding:7px 11px;border:1px solid rgba(255,255,255,.55);' +
+        'border-radius:999px;background:rgba(12,18,35,.9);color:#fff;' +
+        'font:700 13px/1.2 system-ui,sans-serif;cursor:pointer;touch-action:manipulation;'
+      );
+      btn.addEventListener('click', () => this.showLeaderboard(key, title));
+      document.body.appendChild(btn);
+    }
+
+    let gameEnded = false;
+    let interacted = false;
+    document.addEventListener('pointerdown', () => { interacted = true; }, { once: true, capture: true });
+    document.addEventListener('keydown', () => { interacted = true; }, { once: true, capture: true });
+    const showResults = label => {
+      if (gameEnded) return;
+      gameEnded = true;
+
+      const overlay = document.createElement('div');
+      overlay.id = '_hs_game_over_overlay';
+      overlay.setAttribute('style',
+        'position:fixed;inset:0;z-index:2147483645;background:rgba(0,0,0,.92);' +
+        'display:none;align-items:center;justify-content:center;flex-direction:column;' +
+        'padding:20px;color:#fff;font-family:system-ui,sans-serif;text-align:center;'
+      );
+      document.body.appendChild(overlay);
+
+      let score = 0;
+      if (typeof getScore === 'function') {
+        const value = Number(getScore());
+        if (Number.isFinite(value)) score = Math.max(0, Math.floor(value));
+      }
+
+      this.showGameOver({
+        key,
+        score,
+        overlayEl: overlay,
+        title: label || 'GAME OVER!',
+        subtitle: 'Your high scores for this game',
+        btnLabel: '↻ PLAY AGAIN',
+        onRestart: () => window.location.reload()
+      });
+    };
+
+    ['gameOver', 'endGame', 'finishGame'].forEach(name => {
+      const original = window[name];
+      if (typeof original !== 'function' || original._hsWrapped) return;
+      const wrapped = function (...args) {
+        const result = original.apply(this, args);
+        const label = name === 'endGame' && typeof args[0] === 'boolean'
+          ? args[0] ? 'VICTORY!' : 'GAME OVER!'
+          : 'GAME OVER!';
+        showResults(label);
+        return result;
+      };
+      wrapped._hsWrapped = true;
+      window[name] = wrapped;
+    });
+
+    const terminalText = /game\s*over|core\s+down|you\s+(?:died|lose|lost|won|win|got\s+eaten|became)|victory|level\s+complete|time(?:'s| is)\s+up|you\s+made\s+.+better/i;
+    const candidates = '[id*="over"],[class*="over"],[id*="end"],[class*="end"],' +
+      '[id*="win"],[class*="win"],[id*="result"],[class*="result"],.overlay,.screen,.ov';
+    const scanEndScreens = () => {
+      if (gameEnded || !interacted) return;
+      for (const element of document.querySelectorAll(candidates)) {
+        const style = getComputedStyle(element);
+        if (element.hidden || style.display === 'none' || style.visibility === 'hidden' ||
+            Number(style.opacity) === 0) continue;
+        const text = (element.innerText || element.textContent || '').trim();
+        if (text.length > 0 && text.length < 1200 && terminalText.test(text)) {
+          const heading = element.querySelector('h1,h2,h3');
+          showResults(heading ? heading.textContent.trim() : 'GAME OVER!');
+          break;
+        }
+      }
+    };
+    const observer = new MutationObserver(scanEndScreens);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden']
+    });
+    scanEndScreens();
+
+    if (typeof CanvasRenderingContext2D !== 'undefined') {
+      const prototype = CanvasRenderingContext2D.prototype;
+      const originalFillText = prototype.fillText;
+      if (originalFillText && !originalFillText._hsWrapped) {
+        const wrappedFillText = function (text, ...args) {
+          const result = originalFillText.call(this, text, ...args);
+          if (interacted && !gameEnded && document.documentElement.contains(this.canvas) &&
+              terminalText.test(String(text))) {
+            showResults(String(text).trim().toUpperCase());
+          }
+          return result;
+        };
+        wrappedFillText._hsWrapped = true;
+        prototype.fillText = wrappedFillText;
+      }
+    }
   },
 
   /** Returns sorted array of {n, s} objects (name, score). */

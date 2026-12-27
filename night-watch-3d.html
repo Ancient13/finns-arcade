@@ -24,7 +24,7 @@ body.cam #view{filter:sepia(1) hue-rotate(60deg) saturate(1.4)}body.cam #door,bo
 button:disabled{opacity:.35}#join{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 #scare{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#300;font-size:min(80vw,70vh);line-height:1}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="view"></div><div id="camfx"><span></span></div>
 <div id="hud"><span id="time"></span><span id="power"></span></div><div id="mate"></div>
@@ -37,6 +37,7 @@ button:disabled{opacity:.35}#join{display:flex;gap:10px;flex-wrap:wrap;justify-c
 <div id="join"><button id="b1" disabled>I'm Guard 1</button><button id="b2" disabled>I'm Guard 2</button></div>
 <button id="go" style="display:none">Start</button>
 <a href="night-watch-flashlight.html" target="_blank" rel="noopener" style="color:#ffd84a;font-size:17px;padding:8px">🔦 Play Finn's Night Watch</a></div>
+<script src="leaderboard.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -380,4 +381,32 @@ function loop(t){
 try{build()}catch(e){console.error(e)}
 requestAnimationFrame(loop);
 (async()=>{room=window.claude?await window.claude.use('room'):null})();
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "night-watch-3d",
+  title: "Night Watch 3D",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>

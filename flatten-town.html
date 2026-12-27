@@ -18,7 +18,7 @@ button{font:inherit;color:#fff;background:#000a;border:3px solid transparent;bor
 #menu h1{font-size:52px;line-height:.95;margin:0 0 14px;letter-spacing:4px;text-shadow:0 5px 0 #0008}
 #menu button{background:#e8582c;font-size:22px;padding:14px 60px;margin-top:20px}
 </style></head><body>
-<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">?? Arcade</a>
+<a href="./index.html" aria-label="Return to Finn's Arcade" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 10px);left:10px;z-index:2147483647;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(12,18,35,.9);color:#fff;font:700 14px/1.2 system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.5);touch-action:manipulation">&#127968; Arcade</a>
 
 <div id="top"><div id="score">0%</div><div><button id="turn" aria-label="Rotate view">⟳</button><button id="new">New city</button></div></div>
 <div id="flash" style="position:fixed;inset:0;background:#fff8e0;opacity:0;pointer-events:none"></div>
@@ -33,6 +33,7 @@ button{font:inherit;color:#fff;background:#000a;border:3px solid transparent;bor
 <div id="health" style="display:none;position:fixed;left:12px;right:12px;top:58px;height:14px;background:#0008;border-radius:6px;overflow:hidden"><div id="hp" style="height:100%;background:#4cd964"></div><div id="hpn" style="position:absolute;inset:0;text-align:center;font-size:11px;line-height:14px;text-shadow:0 1px 2px #000"></div></div>
 <div id="cockpit" style="display:none;position:fixed;left:12px;right:12px;bottom:22px;justify-content:space-between;align-items:flex-end;pointer-events:none"><button id="view" style="display:none;position:fixed;right:10px;top:80px;pointer-events:auto">👁 Eyes</button><button id="land" style="pointer-events:auto;padding:14px 18px">✖ Exit</button><button id="dive" style="display:none;pointer-events:auto;width:76px;height:76px;border-radius:50%;background:#1668a8;margin-left:auto;margin-right:12px">⬇<br>Dive</button><button id="fire" style="pointer-events:auto;width:96px;height:96px;border-radius:50%;background:#e8402c;font-size:20px">🚀<br>FIRE</button></div>
 <div id="menu"><h1>FLATTEN<br>TOWN</h1><div>Tap to strike · drag to move · pinch to zoom</div><button id="play">▶ Play</button></div>
+<script src="leaderboard.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),V=THREE.Vector3,R=Math.random,rnd=(a,b)=>a+R()*(b-a);
@@ -1240,4 +1241,32 @@ function loop(now){requestAnimationFrame(loop);const dt=Math.min(.04,(now-last)/
  aim();if(shake>.02){cam.position.x+=rnd(-shake,shake);cam.position.y+=rnd(-shake,shake);shake*=.92}
  ren.render(scene,cam)}
 city();aim();requestAnimationFrame(loop);
-</script></body></html>
+</script><script>
+if (typeof HS === 'undefined') throw new Error('Shared leaderboard failed to load.');
+HS.attachGame({
+  key: "flatten-town",
+  title: "Flatten Town",
+  getScore: () => {
+    const node = document.querySelector('#score, #score-display, #scoreDisplay, [data-score]');
+    if (node) {
+      const match = (node.textContent || '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+      if (match) return Number(match[0]);
+    }
+    const values = [
+      typeof score === 'undefined' ? undefined : score,
+      typeof points === 'undefined' ? undefined : points,
+      typeof kills === 'undefined' ? undefined : kills,
+      typeof coins === 'undefined' ? undefined : coins,
+      typeof stars === 'undefined' ? undefined : stars,
+      typeof distance === 'undefined' ? undefined : distance,
+      typeof depth === 'undefined' ? undefined : depth
+    ];
+    for (const value of values) {
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return 0;
+  }
+});
+</script>
+</body></html>
